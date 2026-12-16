@@ -250,7 +250,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const replyId = id();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO replies(id,post_id,user_id,body) VALUES(?,?,?,?)").bind(replyId, replyMatch[1], user!.id, data.body.trim()),
-      env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user!.id)
+      env.DB.prepare("UPDATE user_daily_limits SET last_reply_at=? WHERE user_id=? AND day_key=?").bind(Math.floor(Date.now() / 1000), user!.id, dayKey())
     ]);
     return json({ ok: true, id: replyId }, 201);
   }
