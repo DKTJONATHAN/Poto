@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { AuthPage, EditProfileModal, type PotoUser } from "./Auth";
 import {
-  Home, Search, Bell, Mail, UserRound, MoreHorizontal, Settings,
-  MapPin, MessageCircle, Plus, X, Send, Globe2
+  Home, Search, Bell, Mail, UserRound, MoreHorizontal, Settings, Lock, Unlock, ShieldCheck,
+  MapPin, MessageCircle, Plus, X, Send, Globe2, ExternalLink, Cookie, Info, LifeBuoy
 } from "lucide-react";
 
 type Scope = "For you" | "Near You" | "World";
 type Post = {
   id: string | number; name: string; username: string; country: string;
   initials: string; color: string; time: string; body: string;
-  replies: number; image?: string; createdAt?: string;
+  replies: number; image?: string; createdAt?: string; commentsLocked?: boolean;
 };
 
 const initialPosts: Post[] = [
@@ -74,7 +74,7 @@ function App() {
   const [posts, setPosts] = useState(initialPosts);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const [activePage, setActivePage] = useState<"home" | "search" | "notifications" | "messages" | "profile" | "account">("home");
+  const [activePage, setActivePage] = useState<"home" | "search" | "notifications" | "messages" | "profile" | "account" | "about" | "terms" | "privacy" | "cookies" | "support">("home");
   const [theme, setTheme] = useState<"light" | "dark">(() => window.localStorage.getItem("poto-theme") === "dark" ? "dark" : "light");
   useEffect(() => { document.documentElement.dataset.theme = theme; window.localStorage.setItem("poto-theme", theme); }, [theme]);
   const openProfile = () => { if (!user) { setAuthOpen(true); return; } setActivePage("profile"); };
@@ -83,6 +83,7 @@ function App() {
   const [replyText, setReplyText] = useState("");
   const [replies, setReplies] = useState<any[]>([]);
   const [repliesLoading, setRepliesLoading] = useState(false);
+  const [cookieChoice, setCookieChoice] = useState<string>(() => window.localStorage.getItem("poto-cookie-choice") || "");
   const [notice, setNotice] = useState("");
   const requireAccount = () => { if (!user) { setAuthOpen(true); return false; } return true; };
 
@@ -94,7 +95,7 @@ function App() {
         if (active && data?.posts) setPosts(data.posts.map((p: any, i: number) => ({
           id: p.id, name: p.display_name, username: p.username, country: p.country,
           initials: p.display_name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join("").toUpperCase(),
-          color: avatarColors[i % avatarColors.length], time: relativeTime(p.created_at), createdAt: p.created_at, body: p.body, replies: Number(p.reply_count || 0)
+          color: avatarColors[i % avatarColors.length], time: relativeTime(p.created_at), createdAt: p.created_at, body: p.body, replies: Number(p.reply_count || 0), commentsLocked: Boolean(p.comments_locked)
         })));
       })
       .catch(() => {})
@@ -125,7 +126,7 @@ function App() {
       const response = await fetch(`${""}/api/posts`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not publish your post.");
-      setPosts(current => [{ id: data.id, name: user.display_name, username: user.username, country: user.country, initials: user.display_name.split(/\s+/).slice(0,2).map(v => v[0]).join("").toUpperCase(), color: avatarColors[0], time: "just now", createdAt: new Date().toISOString(), body, replies: 0 }, ...current]);
+      setPosts(current => [{ id: data.id, name: user.display_name, username: user.username, country: user.country, initials: user.display_name.split(/\s+/).slice(0,2).map(v => v[0]).join("").toUpperCase(), color: avatarColors[0], time: "just now", createdAt: new Date().toISOString(), body, replies: 0, commentsLocked: false }, ...current]);
       setDraft(""); setComposerOpen(false); setActivePage("home"); setScope("For you"); flash("Your thought is out there.");
     } catch (error) { flash(error instanceof Error ? error.message : "Could not publish your post."); }
   }
@@ -144,6 +145,20 @@ function App() {
     } finally { setRepliesLoading(false); }
   }
 
+  useEffect(() => {
+    const match = window.location.pathname.match(/^\/p\/([a-f0-9-]+)\/?$/i);
+    if (!match) return;
+    fetch(`/api/posts/${match[1]}`, { credentials: "include" })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        const p = data?.post;
+        if (!p) return;
+        const post: Post = { id: p.id, name: p.display_name, username: p.username, country: p.country, initials: p.display_name.split(/\s+/).slice(0,2).map((v: string) => v[0]).join("").toUpperCase(), color: avatarColors[0], time: relativeTime(p.created_at), createdAt: p.created_at, body: p.body, replies: Number(p.reply_count || 0), commentsLocked: Boolean(p.comments_locked) };
+        setPosts(current => [post, ...current.filter(item => item.id !== post.id)]);
+        openReplies(post);
+      }).catch(() => {});
+  }, []);
+
   async function sendReply() {
     if (!requireAccount()) return;
     if (!replyText.trim() || !replyTo) return;
@@ -160,6 +175,32 @@ function App() {
     } catch (error) { flash(error instanceof Error ? error.message : "Could not reply."); }
   }
 
+
+  async function toggleComments(post: Post) {
+    if (!user || post.username !== user.username) return;
+    const next = !post.commentsLocked;
+    try {
+      const response = await fetch(`/api/posts/${post.id}`, { method: "PATCH", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ commentsLocked: next }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update comment settings.");
+      setPosts(current => current.map(item => item.id === post.id ? { ...item, commentsLocked: next } : item));
+      if (replyTo?.id === post.id) setReplyTo({ ...post, commentsLocked: next });
+      flash(next ? "Replies locked. People can still read existing replies." : "Replies unlocked.");
+    } catch (error) { flash(error instanceof Error ? error.message : "Could not update comment settings."); }
+  }
+  async function sharePost(post: Post) {
+    const url = `${window.location.origin}/p/${post.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `${post.name} on Poto`, text: post.body, url });
+      else { await navigator.clipboard.writeText(url); flash("Post link copied."); }
+    } catch (error) {
+      if (error instanceof Error && error.name !== "AbortError") flash("Could not share this post.");
+    }
+  }
+  function chooseCookies(choice: "accepted" | "rejected") {
+    window.localStorage.setItem("poto-cookie-choice", choice);
+    setCookieChoice(choice);
+  }
 
   const navItems = [
     { id: "home" as const, label: "Home", icon: Home },
@@ -202,18 +243,27 @@ function App() {
           {visiblePosts.map(post => <article className="post" key={post.id}>
             <Avatar initials={post.initials} color={post.color} />
             <div className="post-content">
-              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label="More post options" onClick={() => flash("More post options will be available soon.")}><MoreHorizontal size={19} /></button></div>
+              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label="More post options" onClick={() => user?.username === post.username ? toggleComments(post) : flash("Only the author can change comment settings.")} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}><MoreHorizontal size={19} /></button></div>
               <p className="post-body">{post.body}</p>
               {post.image && <img className="post-image" src={post.image} alt="Post attachment" />}
-              <div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button><button onClick={() => flash("Sharing will be available soon.")}><Send size={17} /><span>Share</span></button></div>
+              <div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}<button onClick={() => sharePost(post)}><Send size={17} /><span>Share</span></button></div>
             </div>
           </article>)}
           {visiblePosts.length === 0 && <div className="empty-state"><Search /><h3>No conversations found</h3><p>Try another search or explore a different feed.</p></div>}
         </section>
       </>}
 
-      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button></div></div></article>)}</div></section>}
+      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Replies locked</span>}</div></div></article>)}</div></section>}
       {activePage === "account" && <section className="account-settings"><div className="timeline-header"><h1>Account settings</h1><button onClick={() => user ? setActivePage("profile") : setActivePage("home")}>Back</button></div><div className="settings-group"><h2>Appearance</h2><p>Choose how Poto looks on this device.</p><div className="theme-options"><button className={theme === "light" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("light")}><span className="theme-preview light-preview" />Light</button><button className={theme === "dark" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("dark")}><span className="theme-preview dark-preview" />Dark</button></div></div><p className="settings-note">Your appearance preference is saved on this device.</p></section>}
+      {(["about","terms","privacy","cookies","support"] as const).includes(activePage as any) && <section className="info-page">
+        <div className="timeline-header"><h1>{({about:"About Poto",terms:"Terms of Service",privacy:"Privacy Policy",cookies:"Cookie Policy",support:"Support"})[activePage as "about"|"terms"|"privacy"|"cookies"|"support"]}</h1><button onClick={() => setActivePage("home")}>Home</button></div>
+        {activePage === "about" && <div className="info-content"><img className="info-logo" src="/logo.jpg" alt="Poto logo"/><p className="info-kicker">A place for thoughts and real conversations</p><h2>Just say it.</h2><p>Poto is a simple, text-first social space built around one idea: people should be able to share what they think and have thoughtful conversations without chasing likes, follower counts or algorithmic popularity contests.</p><h3>Why Poto exists</h3><p>Social platforms can make ordinary conversation feel like a performance. Poto takes a quieter approach. Write a thought, read what other people are saying, and reply when you have something meaningful to add. The focus is on words and the people behind them.</p><h3>How it works</h3><ul><li><strong>Read openly.</strong> Public posts and their replies can be read without creating an account.</li><li><strong>Post with an account.</strong> Create an account to publish your own thoughts and join conversations.</li><li><strong>Choose your audience.</strong> Explore conversations from nearby communities and around the world.</li><li><strong>Control your conversations.</strong> Authors can lock or unlock replies on their own posts.</li><li><strong>Keep it human.</strong> Respectful disagreement is welcome; harassment, threats and abuse are not.</li></ul><h3>Our principles</h3><p>Clarity over clutter. Conversation over popularity. Privacy by design. A welcoming space for different backgrounds and perspectives.</p><h3>Who runs Poto?</h3><p>Poto is an independent project maintained by its creator. For questions, feedback, safety concerns or support, contact us through the Support page.</p><button className="info-primary" onClick={() => setActivePage("support")}>Contact support</button></div>}
+        {activePage === "terms" && <div className="info-content"><p className="info-updated">Effective date: 17 December 2026</p><h2>Using Poto</h2><p>By accessing or using Poto, you agree to these Terms of Service. If you do not agree, do not use the service.</p><h3>Eligibility and accounts</h3><p>You must be able to enter into a binding agreement under the laws that apply to you. Provide accurate account information, keep your login credentials secure and do not impersonate another person. You are responsible for activity carried out through your account.</p><h3>Your content</h3><p>You retain ownership of the content you post. You give Poto a non-exclusive, worldwide, royalty-free licence to host, store, reproduce, display and distribute that content only as needed to operate, secure and improve the service. Public posts and replies are visible to the public and may be copied, indexed or shared by others.</p><h3>Acceptable use</h3><p>Do not use Poto to publish unlawful content, threats, targeted harassment, hate or incitement to violence; share another person's private information without permission; spam, manipulate or disrupt the service; attempt unauthorised access; distribute malware; or infringe intellectual-property or privacy rights.</p><h3>Moderation and availability</h3><p>We may remove content, restrict accounts or suspend access where reasonably necessary to protect users, comply with law or maintain the service. Authors may lock replies to their posts. We may change, suspend or discontinue features, and we do not guarantee uninterrupted availability or permanent storage.</p><h3>Third-party services and links</h3><p>Poto relies on infrastructure providers to host and operate the service. External websites and communication services are governed by their own terms and privacy practices.</p><h3>Disclaimers and liability</h3><p>Poto is provided on an “as available” basis to the extent permitted by law. Nothing in these terms excludes rights or liabilities that cannot lawfully be excluded. To the extent permitted by law, Poto is not responsible for user-generated content or indirect losses arising from use of the service.</p><h3>Changes and contact</h3><p>We may update these terms from time to time. The effective date above will change when we publish a revision. Questions can be sent to <a href="mailto:jonathanmwaniki07@gmail.com">jonathanmwaniki07@gmail.com</a>.</p></div>}
+        {activePage === "privacy" && <div className="info-content"><p className="info-updated">Effective date: 17 December 2026</p><h2>Your privacy matters</h2><p>This policy explains how Poto handles personal information when you browse, create an account, publish content or contact support. Poto is designed so people can read public conversations without signing in.</p><h3>Information we collect</h3><ul><li><strong>Account details:</strong> username, email address, display name, country and password verifier data needed to create and secure your account.</li><li><strong>Profile and content:</strong> optional biography, public posts, replies and the dates they were created.</li><li><strong>Technical and security data:</strong> limited request and rate-limiting information used to prevent abuse, protect accounts and keep the service working.</li><li><strong>Support messages:</strong> information you choose to include when emailing or messaging us.</li></ul><h3>How we use information</h3><p>We use information to provide accounts, display public posts and replies, operate features, prevent spam and abuse, troubleshoot problems, respond to support requests and meet legal obligations.</p><h3>Public information</h3><p>Your username, display name, country, profile information, posts and replies may be visible to anyone. Public content can be copied, indexed by search engines or reshared by other people. Do not publish information you want to keep private.</p><h3>Service providers and sharing</h3><p>We use infrastructure providers, including Cloudflare, to host and deliver Poto and store operational data. Providers process information as needed to provide their services. We do not sell personal information. We may disclose information when required by law, to protect users or the service, or with your direction.</p><h3>Retention and security</h3><p>We retain account and content data while needed to operate Poto and meet legitimate legal or security needs. We use reasonable technical and organisational safeguards, but no online service can guarantee absolute security. Contact us if you believe your account has been compromised.</p><h3>Your choices and rights</h3><p>You can edit your display name, username, country and bio in your profile settings. Depending on applicable law, you may have rights to request access, correction, deletion, restriction or other handling of your personal data. Contact us to make a request. We may need to verify your identity before acting.</p><h3>Children</h3><p>Poto is not intended for children who are below the minimum age required to consent to online services in their jurisdiction. Do not create an account if you are not legally eligible to do so.</p><h3>International processing and changes</h3><p>Your information may be processed in countries where our infrastructure providers operate. We may update this policy and will revise the effective date when changes are published.</p><h3>Contact and complaints</h3><p>For privacy questions or requests, email <a href="mailto:jonathanmwaniki07@gmail.com">jonathanmwaniki07@gmail.com</a>. If you are in Kenya, you may also have the right to raise a complaint with the Office of the Data Protection Commissioner.</p></div>}
+        {activePage === "cookies" && <div className="info-content"><p className="info-updated">Effective date: 17 December 2026</p><h2>Cookies and local storage</h2><p>Poto uses essential browser storage and cookies to make the service work, remember your preferences and protect account sessions.</p><h3>Essential technologies</h3><p>Authentication relies on a session cookie so you can stay signed in. Local storage remembers your light or dark appearance preference and your cookie-choice setting. These are necessary for the features you request.</p><h3>Optional analytics and advertising</h3><p>Poto does not currently use advertising cookies or third-party analytics cookies. If optional tracking is introduced, this policy and the cookie controls will be updated before those technologies are used.</p><h3>Your choice</h3><p>You can accept or reject optional cookies using the notice shown on your first visit. Essential session and preference storage may still be used because the service cannot operate without it. You can revisit your choice at any time using “Cookie settings” in the site footer.</p><button className="info-primary" onClick={() => { setCookieChoice(""); setActivePage("home"); }}>Review cookie choices</button></div>}
+        {activePage === "support" && <div className="info-content"><p>Need help with your account, have feedback, or want to report content or a safety concern? Contact the Poto support team. Include your username and a clear description of the issue, but never send your password.</p><div className="support-actions"><a className="info-primary" href="https://wa.me/254103094894" target="_blank" rel="noreferrer"><LifeBuoy size={17}/> Chat on WhatsApp</a><a className="info-secondary" href="mailto:jonathanmwaniki07@gmail.com"><ExternalLink size={16}/> Email support</a></div><p className="support-contact"><strong>WhatsApp:</strong> +254 103 094 894<br/><strong>Email:</strong> jonathanmwaniki07@gmail.com</p><h3>Helpful details to include</h3><ul><li>Your Poto username, if you have an account.</li><li>The page or feature you were using.</li><li>What happened and what you expected to happen.</li><li>A screenshot, if it helps explain the problem. Hide private information first.</li></ul></div>}
+      </section>}
+
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
       {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")} aria-label="Account settings"><Settings size={16} /> Settings</button><button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong><span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
@@ -223,7 +273,7 @@ function App() {
       <label className="right-search"><Search size={18} /><input value={search} onChange={e => { setSearch(e.target.value); setActivePage("search"); }} placeholder="Search Poto" /></label>
       <section className="side-card location-card"><h2><MapPin size={17} /> Your feed</h2><p>Kenya first, then East Africa, then voices from around the world.</p><button onClick={() => { setActivePage("home"); setScope("Near You"); }}>Explore nearby conversations <span>→</span></button></section>
       <section className="side-card"><h2>What is Poto?</h2><p>A place to share thoughts and have real conversations. No likes, follower counts or popularity contests.</p><div className="side-rule" /><p className="side-small">Just say it.</p></section>
-      <footer className="right-footer">About · Community principles · Privacy<br />Terms · © 2026 Poto</footer>
+      <footer className="right-footer"><button onClick={() => setActivePage("about")}>About</button> · <button onClick={() => setActivePage("support")}>Support</button><br/><button onClick={() => setActivePage("terms")}>Terms</button> · <button onClick={() => setActivePage("privacy")}>Privacy</button> · <button onClick={() => setActivePage("cookies")}>Cookies</button><br/>© 2026 Poto · <button onClick={() => setCookieChoice("")}>Cookie settings</button></footer>
     </aside>
 
     <nav className="mobile-nav" aria-label="Mobile navigation">
@@ -237,7 +287,8 @@ function App() {
     {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}
     {editOpen && user && <EditProfileModal user={user} onClose={() => setEditOpen(false)} onSaved={u => { setUser(u); setEditOpen(false); flash("Profile updated."); }} />}
     {composerOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setComposerOpen(false); }}><section className="composer-modal"><div className="modal-head"><strong>Write a post</strong><button onClick={() => setComposerOpen(false)} aria-label="Close"><X /></button></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} placeholder="What is happening?" autoFocus /></div><div className="composer-foot"><span>{draft.length}/500</span><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Post</button></div></section></div>}
-    {replyTo && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setReplyTo(null); }}><section className="composer-modal replies-modal"><div className="modal-head"><strong>Conversation</strong><button onClick={() => setReplyTo(null)} aria-label="Close"><X /></button></div><div className="reply-context"><strong>{replyTo.name} · @{replyTo.username}</strong><p>{replyTo.body}</p></div><div className="replies-list">{repliesLoading ? <p className="replies-empty">Loading replies…</p> : replies.length ? replies.map(reply => <article className="reply-item" key={reply.id}><div className="reply-item-heading"><strong>{reply.display_name}</strong><span>@{reply.username}</span><time>{relativeTime(reply.created_at)}</time></div><p>{reply.body}</p></article>) : <p className="replies-empty">No replies yet. Start the conversation.</p>}</div><div className="reply-compose"><textarea value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={500} placeholder={user ? "Write a reply…" : "Sign in to join the conversation"} onFocus={() => { if (!user) setAuthOpen(true); }} /><div className="composer-foot"><span>{replyText.length}/500</span><button className="publish-button" disabled={!replyText.trim() || !user} onClick={sendReply}>Reply</button></div></div></section></div>}
+    {replyTo && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setReplyTo(null); }}><section className="composer-modal replies-modal"><div className="modal-head"><strong>Conversation</strong><button onClick={() => setReplyTo(null)} aria-label="Close"><X /></button></div><div className="reply-context"><strong>{replyTo.name} · @{replyTo.username}</strong><p>{replyTo.body}</p></div><div className="replies-list">{repliesLoading ? <p className="replies-empty">Loading replies…</p> : replies.length ? replies.map(reply => <article className="reply-item" key={reply.id}><div className="reply-item-heading"><strong>{reply.display_name}</strong><span>@{reply.username}</span><time>{relativeTime(reply.created_at)}</time></div><p>{reply.body}</p></article>) : <p className="replies-empty">No replies yet. Start the conversation.</p>}</div><div className="reply-compose">{replyTo.commentsLocked ? <p className="locked-notice"><Lock size={16}/> The author has locked replies on this post. You can still read the conversation.</p> : <><textarea value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={500} placeholder={user ? "Write a reply…" : "Sign in to join the conversation"} onFocus={() => { if (!user) setAuthOpen(true); }} /><div className="composer-foot"><span>{replyText.length}/500</span><button className="publish-button" disabled={!replyText.trim() || !user} onClick={sendReply}>Reply</button></div></>}</div></section></div>}
+    {!cookieChoice && <div className="cookie-banner" role="dialog" aria-label="Cookie preferences"><div><strong><Cookie size={17}/> Your privacy choices</strong><p>Poto uses essential cookies and local storage to keep the service working and remember preferences. We do not currently use advertising or optional analytics cookies.</p><button className="cookie-policy-link" onClick={() => setActivePage("cookies")}>Read our Cookie Policy</button></div><div className="cookie-actions"><button onClick={() => chooseCookies("rejected")}>Reject optional</button><button className="cookie-accept" onClick={() => chooseCookies("accepted")}>Accept</button></div></div>}
     {notice && <div className="toast">{notice}</div>}
     <button className="mobile-fab" onClick={() => { if (requireAccount()) setComposerOpen(true); }} aria-label="Compose post"><Plus /></button>
   </div>;
