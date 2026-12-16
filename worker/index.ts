@@ -19,9 +19,14 @@ interface R2Bucket {
 interface ScheduledController { cron: string; scheduledTime: number; }
 interface ExecutionContext { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void; }
 
+interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
 interface Env {
   DB: D1Database;
   MEDIA?: R2Bucket;
+  POTO_API_LIMITER?: RateLimitBinding;
+  POTO_SEARCH_LIMITER?: RateLimitBinding;
   APP_ORIGIN: string;
 }
 
@@ -83,8 +88,8 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
   const isPost = action === "post";
   const countColumn = isPost ? "posts_count" : "replies_count";
   const timeColumn = isPost ? "last_post_at" : "last_reply_at";
-  const dailyMax = isPost ? 30 : 100;
-  const cooldown = isPost ? 10 : 3;
+  const dailyMax = isPost ? 10 : 30;
+  const cooldown = isPost ? 30 : 5;
   const sql = `INSERT INTO user_daily_limits(user_id,day_key,${countColumn},${timeColumn}) VALUES(?,?,1,?)
     ON CONFLICT(user_id,day_key) DO UPDATE SET
       ${countColumn}=${countColumn}+1,${timeColumn}=excluded.${timeColumn}
@@ -124,6 +129,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (env.POTO_API_LIMITER) {
+    const allowed = await env.POTO_API_LIMITER.limit({ key: ip });
+    if (!allowed.success) return fail("Poto is receiving too many requests from this network. Please wait a moment and try again.", 429, { retryAfter: 10 });
+  }
   if (path === "/api/auth/register" && request.method === "POST") {
     try {
       if (!await rateLimit(env, `register:${ip}`, 10, 3600)) return fail("Too many registration attempts from this network. Please try again later.", 429);
@@ -225,6 +234,18 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, comments_locked: data.commentsLocked ? 1 : 0 });
   }
 
+  if (postMatch && request.method === "DELETE") {
+    const post = await env.DB.prepare("SELECT id,user_id,media_key FROM posts WHERE id=?").bind(postMatch[1]).first<{id:string;user_id:string;media_key:string|null}>();
+    if (!post) return fail("Post not found.", 404);
+    if (post.user_id !== user!.id) return fail("You can only delete your own posts.", 403);
+    await env.DB.prepare("DELETE FROM posts WHERE id=? AND user_id=?").bind(postMatch[1], user!.id).run();
+    if (post.media_key && env.MEDIA) {
+      try { await env.MEDIA.delete(post.media_key); }
+      catch (error) { console.error("Poto post media cleanup failed:", error instanceof Error ? error.message : String(error)); }
+    }
+    return json({ ok: true, deleted: postMatch[1] });
+  }
+
   if (path === "/api/posts" && request.method === "POST") {
     if (!user) return fail("Sign in required.", 401);
     const data = await bodyJson(request);
@@ -265,7 +286,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === "/api/search" && request.method === "GET") {
-    if (!await rateLimit(env, `search:${user?.id ?? ip}`, 30, 60)) return fail("Search is moving too quickly. Try again shortly.", 429);
+    if (env.POTO_SEARCH_LIMITER) {
+      const allowed = await env.POTO_SEARCH_LIMITER.limit({ key: user?.id ?? ip });
+      if (!allowed.success) return fail("Search limit reached. Please wait a moment before searching again.", 429, { retryAfter: 60 });
+    }
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
     if (!q) return json({ accounts: [], posts: [] });
     const handleQuery = q.replace(/^@/, "").toLowerCase();
