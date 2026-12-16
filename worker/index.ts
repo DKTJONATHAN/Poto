@@ -185,7 +185,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const before = url.searchParams.get("before");
     const beforeId = url.searchParams.get("beforeId");
     const hasCursor = Boolean(before && beforeId);
-    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,p.comments_locked,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
       FROM posts p JOIN users u ON u.id=p.user_id
       ${hasCursor ? "WHERE p.created_at < ? OR (p.created_at = ? AND p.id < ?)" : ""}
       ORDER BY p.created_at DESC,p.id DESC LIMIT ?`).bind(...(hasCursor ? [before, before, beforeId, limit] : [limit])).all();
@@ -198,6 +198,23 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!data || !validText(data.displayName,60) || !validText(data.username,24) || !/^[a-zA-Z0-9_]{3,24}$/.test(String(data.username).trim()) || !validText(data.country,80) || typeof data.bio!=="string" || data.bio.length>160) return fail("Check your profile details. Bio can be up to 160 characters.");
     try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim(),String(data.country).trim(),data.bio.trim(),user!.id).run(); } catch { return fail("That username is already in use.",409); }
     return json({user:await currentUser(request,env)});
+  }
+
+  const postMatch = path.match(/^\/api\/posts\/([a-f0-9-]+)$/i);
+  if (postMatch && request.method === "GET") {
+    const post = await env.DB.prepare(`SELECT p.id,p.body,p.created_at,p.comments_locked,u.username,u.display_name,u.country,
+      (SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
+      FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=?`).bind(postMatch[1]).first();
+    return post ? json({ post }) : fail("Post not found.", 404);
+  }
+  if (postMatch && request.method === "PATCH") {
+    const data = await bodyJson(request);
+    if (!data || typeof data.commentsLocked !== "boolean") return fail("Choose whether comments should be locked.");
+    const post = await env.DB.prepare("SELECT id,user_id FROM posts WHERE id=?").bind(postMatch[1]).first<{id:string;user_id:string}>();
+    if (!post) return fail("Post not found.", 404);
+    if (post.user_id !== user!.id) return fail("Only the post author can change comment settings.", 403);
+    await env.DB.prepare("UPDATE posts SET comments_locked=? WHERE id=? AND user_id=?").bind(data.commentsLocked ? 1 : 0, postMatch[1], user!.id).run();
+    return json({ ok: true, comments_locked: data.commentsLocked ? 1 : 0 });
   }
 
   if (path === "/api/posts" && request.method === "POST") {
@@ -225,8 +242,9 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!user) return fail("Sign in required.", 401);
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A reply must contain 1–500 characters.");
-    const exists = await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(replyMatch[1]).first();
+    const exists = await env.DB.prepare("SELECT id,comments_locked FROM posts WHERE id=?").bind(replyMatch[1]).first<{id:string;comments_locked:number}>();
     if (!exists) return fail("Post not found.", 404);
+    if (exists.comments_locked) return fail("The author has locked replies on this post.", 403, { comments_locked: true });
     const allowed = await enforceUserAction(env, user!.id, "reply");
     if (!allowed.ok) return fail(allowed.message ?? "Action temporarily unavailable.", 429, { retryAfter: allowed.retryAfter });
     const replyId = id();
@@ -241,7 +259,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!await rateLimit(env, `search:${user?.id ?? ip}`, 30, 60)) return fail("Search is moving too quickly. Try again shortly.", 429);
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
     if (!q) return json({ posts: [] });
-    const rows = await env.DB.prepare("SELECT p.id,p.body,p.created_at,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count FROM posts p JOIN users u ON u.id=p.user_id WHERE p.body LIKE ? ORDER BY p.created_at DESC LIMIT 20")
+    const rows = await env.DB.prepare("SELECT p.id,p.body,p.created_at,p.comments_locked,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count FROM posts p JOIN users u ON u.id=p.user_id WHERE p.body LIKE ? ORDER BY p.created_at DESC LIMIT 20")
       .bind(`%${q.replace(/[%_\\]/g, "\\$&")}%`).all();
     return json({ posts: rows.results });
   }
