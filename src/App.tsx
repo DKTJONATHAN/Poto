@@ -48,8 +48,19 @@ function FeedSkeleton() {
 function App() {
   const [isLoading, setIsLoading] = useState(true);
   useEffect(() => {
-    const timer = window.setTimeout(() => setIsLoading(false), 650);
-    return () => window.clearTimeout(timer);
+    let active = true;
+    fetch(`${import.meta.env.VITE_API_URL || ""}/api/posts?limit=30`, { credentials: "include" })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (active && data?.posts) setPosts(data.posts.map((p: any, i: number) => ({
+          id: p.id, name: p.display_name, username: p.username, country: p.country,
+          initials: p.display_name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join("").toUpperCase(),
+          color: avatarColors[i % avatarColors.length], time: new Date(p.created_at).toLocaleString(), body: p.body, replies: 0
+        })));
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const [user, setUser] = useState<PotoUser | null>(null);
@@ -106,21 +117,6 @@ function App() {
     } catch (error) { flash(error instanceof Error ? error.message : "Could not reply."); }
   }
 
-
-  function publish() {
-    if (!requireAccount()) return;
-    const body = draft.trim();
-    if (!body) return;
-    setPosts(current => [{ id: Date.now(), name: "You", username: "you", country: "Kenya", initials: "Y", color: avatarColors[0], time: "now", body, replies: 0 }, ...current]);
-    setDraft(""); setComposerOpen(false); setActivePage("home"); setScope("For you");
-    flash("Your thought is out there.");
-  }
-  function sendReply() {
-    if (!requireAccount()) return;
-    if (!replyText.trim() || !replyTo) return;
-    setPosts(current => current.map(p => p.id === replyTo.id ? { ...p, replies: p.replies + 1 } : p));
-    setReplyText(""); setReplyTo(null); flash("Reply added.");
-  }
 
   const navItems = [
     { id: "home" as const, label: "Home", icon: Home },
