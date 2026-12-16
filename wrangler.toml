@@ -14,3 +14,20 @@ migrations_dir = "./migrations"
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "potoapp"
+
+# Edge rate limits keep abusive traffic away from D1.
+# These counters are approximate per Cloudflare location; D1 daily action
+# limits remain the authoritative per-account publishing/reply safeguards.
+[[ratelimits]]
+name = "POTO_API_LIMITER"
+namespace_id = "73101"
+  [ratelimits.simple]
+  limit = 30
+  period = 10
+
+[[ratelimits]]
+name = "POTO_SEARCH_LIMITER"
+namespace_id = "73102"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
