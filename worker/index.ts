@@ -162,7 +162,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ posts: rows.results });
   }
 
-  if (path === "/api/me" && request.method === "PATCH") {\n    if (!user) return fail("Sign in required.",401);\n    const data=await bodyJson(request);\n    if (!data || !validText(data.displayName,60) || !validText(data.username,24) || !/^[a-zA-Z0-9_]{3,24}$/.test(String(data.username).trim()) || !validText(data.country,80) || typeof data.bio!=="string" || data.bio.length>160) return fail("Check your profile details. Bio can be up to 160 characters.");\n    try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim(),String(data.country).trim(),data.bio.trim(),user.id).run(); } catch { return fail("That username is already in use.",409); }\n    return json({user:await currentUser(request,env)});\n  }\n\n  if (path === "/api/posts" && request.method === "POST") {
+  if (path === "/api/me" && request.method === "PATCH") {
+    if (!user) return fail("Sign in required.",401);
+    const data=await bodyJson(request);
+    if (!data || !validText(data.displayName,60) || !validText(data.username,24) || !/^[a-zA-Z0-9_]{3,24}$/.test(String(data.username).trim()) || !validText(data.country,80) || typeof data.bio!=="string" || data.bio.length>160) return fail("Check your profile details. Bio can be up to 160 characters.");
+    try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim(),String(data.country).trim(),data.bio.trim(),user.id).run(); } catch { return fail("That username is already in use.",409); }
+    return json({user:await currentUser(request,env)});
+  }
+
+  if (path === "/api/posts" && request.method === "POST") {
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A post must contain 1–500 characters.");
     const allowed = await enforceUserAction(env, user.id, "post");
