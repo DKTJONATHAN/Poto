@@ -21,6 +21,16 @@ const initialPosts: Post[] = [
 ];
 const scopes: Scope[] = ["For you", "Near You", "World"];
 const avatarColors = ["#f5d8d4", "#e9e2d8", "#e7def1", "#dce5f2", "#f1e4cf"];
+const pageFromPath = () => {
+  const path = window.location.pathname.replace(/\/$/, "") || "/";
+  if (path === "/about") return "about";
+  if (path === "/terms") return "terms";
+  if (path === "/privacy") return "privacy";
+  if (path === "/cookies") return "cookies";
+  if (path === "/support") return "support";
+  return "home";
+};
+
 
 function relativeTime(value?: string) {
   if (!value) return "just now";
@@ -74,9 +84,23 @@ function App() {
   const [posts, setPosts] = useState(initialPosts);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const [activePage, setActivePage] = useState<"home" | "search" | "notifications" | "messages" | "profile" | "account" | "about" | "terms" | "privacy" | "cookies" | "support">("home");
+  const [activePage, setActivePage] = useState<"home" | "search" | "notifications" | "messages" | "profile" | "account" | "about" | "terms" | "privacy" | "cookies" | "support">(pageFromPath);
   const [theme, setTheme] = useState<"light" | "dark">(() => window.localStorage.getItem("poto-theme") === "dark" ? "dark" : "light");
   useEffect(() => { document.documentElement.dataset.theme = theme; window.localStorage.setItem("poto-theme", theme); }, [theme]);
+  useEffect(() => {
+    const paths: Record<string, string> = { home: "/", about: "/about", terms: "/terms", privacy: "/privacy", cookies: "/cookies", support: "/support" };
+    if (window.location.pathname.startsWith("/p/")) return;
+    const nextPath = paths[activePage] || "/";
+    if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
+    const titles: Record<string, string> = { home: "Poto — Just say it.", about: "About Poto — Just say it.", terms: "Terms of Service — Poto", privacy: "Privacy Policy — Poto", cookies: "Cookie Policy — Poto", support: "Support — Poto" };
+    const descriptions: Record<string, string> = { home: "Poto is a place for thoughts and real conversations. Read openly, share what you think and join the conversation.", about: "Learn about Poto, a simple text-first social space for thoughts and real conversations.", terms: "Read the Terms of Service for using Poto.", privacy: "Learn how Poto collects, uses and protects account information and public content.", cookies: "Learn how Poto uses essential cookies and browser storage.", support: "Contact Poto support by WhatsApp or email." };
+    document.title = titles[activePage] || titles.home;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", descriptions[activePage] || descriptions.home);
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", `https://potoapp.pages.dev${nextPath}`);
+    document.querySelector('meta[property="og:url"]')?.setAttribute("content", `https://potoapp.pages.dev${nextPath}`);
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", titles[activePage] || titles.home);
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", descriptions[activePage] || descriptions.home);
+  }, [activePage]);
   const openProfile = () => { if (!user) { setAuthOpen(true); return; } setActivePage("profile"); };
   const [search, setSearch] = useState("");
   const [replyTo, setReplyTo] = useState<Post | null>(null);
@@ -243,7 +267,7 @@ function App() {
           {visiblePosts.map(post => <article className="post" key={post.id}>
             <Avatar initials={post.initials} color={post.color} />
             <div className="post-content">
-              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label="More post options" onClick={() => user?.username === post.username ? toggleComments(post) : flash("Only the author can change comment settings.")} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}><MoreHorizontal size={19} /></button></div>
+              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label="More post options" onClick={() => user?.username === post.username ? toggleComments(post) : flash("Only the author can change comment settings.")} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}>{post.commentsLocked ? <Lock size={17} /> : <Unlock size={17} />}</button></div>
               <p className="post-body">{post.body}</p>
               {post.image && <img className="post-image" src={post.image} alt="Post attachment" />}
               <div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}<button onClick={() => sharePost(post)}><Send size={17} /><span>Share</span></button></div>
