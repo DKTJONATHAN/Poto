@@ -1,3 +1,24 @@
+
+interface D1Result<T = Record<string, unknown>> { results: T[]; success: boolean; meta: Record<string, unknown>; }
+interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+}
+interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+}
+interface R2Object { key: string; }
+interface R2Objects { objects: R2Object[]; truncated: boolean; cursor?: string; }
+interface R2Bucket {
+  list(options?: { prefix?: string; limit?: number; cursor?: string }): Promise<R2Objects>;
+  delete(keys: string | string[]): Promise<void>;
+}
+interface ScheduledController { cron: string; scheduledTime: number; }
+interface ExecutionContext { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void; }
+
 interface Env {
   DB: D1Database;
   MEDIA?: R2Bucket;
@@ -186,7 +207,19 @@ async function handle(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  fetch(request: Request, env: Env) { return handle(request, env).catch(() => fail("Something went wrong.", 500)); },
+  async fetch(request: Request, env: Env) {
+    const response = await handle(request, env).catch(() => fail("Something went wrong.", 500));
+    const headers = new Headers(response.headers);
+    const origin = request.headers.get("Origin");
+    if (origin === env.APP_ORIGIN) {
+      headers.set("access-control-allow-origin", env.APP_ORIGIN);
+      headers.set("access-control-allow-credentials", "true");
+      headers.set("vary", "Origin");
+    }
+    headers.set("x-content-type-options", "nosniff");
+    headers.set("referrer-policy", "no-referrer");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  },
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
       const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
