@@ -153,10 +153,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/posts" && request.method === "GET") {
     const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit") ?? 20) || 20));
     const before = url.searchParams.get("before");
+    const beforeId = url.searchParams.get("beforeId");
+    const hasCursor = Boolean(before && beforeId);
     const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,u.username,u.display_name,u.country
       FROM posts p JOIN users u ON u.id=p.user_id
-      ${before ? "WHERE p.created_at < ?" : ""}
-      ORDER BY p.created_at DESC,p.id DESC LIMIT ?`).bind(...(before ? [before, limit] : [limit])).all();
+      ${hasCursor ? "WHERE p.created_at < ? OR (p.created_at = ? AND p.id < ?)" : ""}
+      ORDER BY p.created_at DESC,p.id DESC LIMIT ?`).bind(...(hasCursor ? [before, before, beforeId, limit] : [limit])).all();
     return json({ posts: rows.results });
   }
 
@@ -226,8 +228,12 @@ export default {
       const expired = await env.DB.prepare("SELECT id FROM users WHERE last_post_at <= ? LIMIT 100").bind(cutoff).all<{id:string}>();
       for (const row of expired.results) {
         if (env.MEDIA) {
-          const objects = await env.MEDIA.list({ prefix: `users/${row.id}/`, limit: 1000 });
-          if (objects.objects.length) await env.MEDIA.delete(objects.objects.map(o => o.key));
+          let cursor: string | undefined;
+          do {
+            const objects = await env.MEDIA.list({ prefix: `users/${row.id}/`, limit: 1000, cursor });
+            if (objects.objects.length) await env.MEDIA.delete(objects.objects.map(o => o.key));
+            cursor = objects.truncated ? objects.cursor : undefined;
+          } while (cursor);
         }
         await env.DB.prepare("DELETE FROM users WHERE id=?").bind(row.id).run();
       }
