@@ -58,9 +58,9 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     `<meta name="twitter:image" content="${image}">`
   ].join("\n    ");
   const html = await response.text();
-  return new Response(html.replace("</head>", `    ${tags}\n  </head>`), {
-    status: response.status,
-    statusText: response.statusText,
-    headers: new Headers(response.headers)
-  });
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  headers.delete("etag");
+  headers.delete("content-encoding");
+  return new Response(html.replace("</head>", `    ${tags}\n  </head>`), { status: response.status, statusText: response.statusText, headers });
 }
