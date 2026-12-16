@@ -6,5 +6,5 @@ type PagesContext = {
 };
 
 export async function onRequest({ request, env }: PagesContext): Promise<Response> {
-  return worker.fetch(request, env as Parameters<typeof worker.fetch>[1]);
+  return worker.fetch(request, env as unknown as Parameters<typeof worker.fetch>[1]);
 }
