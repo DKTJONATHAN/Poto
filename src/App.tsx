@@ -105,6 +105,10 @@ function App() {
   }, [activePage]);
   const openProfile = () => { if (!user) { setAuthOpen(true); return; } setActivePage("profile"); };
   const [search, setSearch] = useState("");
+  const [searchAccounts, setSearchAccounts] = useState<any[]>([]);
+  const [searchPosts, setSearchPosts] = useState<Post[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const [replyTo, setReplyTo] = useState<Post | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replies, setReplies] = useState<any[]>([]);
@@ -137,6 +141,34 @@ function App() {
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (activePage !== "search") return;
+    const term = search.trim();
+    if (!term) { setSearchAccounts([]); setSearchPosts([]); setSearchError(""); setSearchLoading(false); return; }
+    let active = true;
+    const controller = new AbortController();
+    setSearchLoading(true);
+    setSearchError("");
+    const timeout = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { credentials: "include", signal: controller.signal });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Search could not be completed.");
+        if (!active) return;
+        setSearchAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+        setSearchPosts((Array.isArray(data.posts) ? data.posts : []).map((p: any, i: number) => ({
+          id: p.id, name: p.display_name, username: p.username, country: p.country,
+          initials: (p.display_name || p.username).split(/\\s+/).slice(0, 2).map((v: string) => v[0]).join("").toUpperCase(),
+          color: avatarColors[i % avatarColors.length], time: relativeTime(p.created_at), createdAt: p.created_at,
+          body: p.body, replies: Number(p.reply_count || 0), commentsLocked: Boolean(p.comments_locked)
+        })));
+      } catch (error) {
+        if (active && !(error instanceof Error && error.name === "AbortError")) setSearchError(error instanceof Error ? error.message : "Search failed.");
+      } finally { if (active) setSearchLoading(false); }
+    }, 220);
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+  }, [search, activePage]);
 
   const visiblePosts = useMemo(() => {
     let result = [...posts];
@@ -212,7 +244,7 @@ function App() {
 
 
   async function toggleComments(post: Post) {
-    if (!user || post.username !== user.username) return;
+    if (!user || post.username.toLowerCase() !== user.username.toLowerCase()) return;
     const next = !post.commentsLocked;
     try {
       const response = await fetch(`/api/posts/${post.id}`, { method: "PATCH", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ commentsLocked: next }) });
@@ -291,7 +323,7 @@ function App() {
           {isLoading ? <FeedSkeleton /> : feedError ? <div className="empty-state"><h3>Posts could not load</h3><p>{feedError}</p><button onClick={() => window.location.reload()}>Try again</button></div> : visiblePosts.map(post => <article className="post" key={post.id}>
             <Avatar initials={post.initials} color={post.color} />
             <div className="post-content">
-              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong>{post.username.toLowerCase() === "potoapp" && <VerifiedBadge />}<span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time>{user?.username === post.username && <button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}>{post.commentsLocked ? <Unlock size={17} /> : <Lock size={17} />}</button>}</div>
+              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong>{post.username.toLowerCase() === "potoapp" && <VerifiedBadge />}<span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time>{user?.username?.toLowerCase() === post.username.toLowerCase() && <button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}>{post.commentsLocked ? <Unlock size={17} /> : <Lock size={17} />}</button>}</div>
               <p className="post-body">{post.body}</p>
               {post.image && <img className="post-image" src={post.image} alt="Post attachment" />}
               <div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}<button onClick={() => sharePost(post)}><Send size={17} /><span>Share</span></button></div>
@@ -301,7 +333,7 @@ function App() {
         </section>
       </>}
 
-      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time>{user?.username === post.username && <button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} title={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)}>{post.commentsLocked ? <Unlock size={17}/> : <Lock size={17}/>}</button>}</div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Replies locked</span>}</div></div></article>)}</div></section>}
+      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search words or @username" autoFocus /></div>{searchLoading && <p className="section-label">SEARCHING…</p>}{searchError && <div className="empty-state"><p>{searchError}</p></div>}{searchAccounts.length > 0 && <><p className="section-label">ACCOUNTS</p><div className="search-account-list">{searchAccounts.map(account => <article className="search-account" key={account.id}><Avatar initials={(account.display_name || account.username).split(/\\s+/).slice(0,2).map((v: string) => v[0]).join("").toUpperCase()} color={avatarColors[0]} /><div><strong>{account.display_name}{account.username.toLowerCase() === "potoapp" && <VerifiedBadge />}</strong><span>@{account.username}</span><small>{account.country}</small></div></article>)}</div></>}{searchPosts.length > 0 && <><p className="section-label">POSTS MATCHING “{search.trim()}”</p><div className="feed-list">{searchPosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{post.name}</strong>{post.username.toLowerCase() === "potoapp" && <VerifiedBadge />}<span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Replies locked</span>}</div></div></article>)}</div></>}{!searchLoading && !searchError && search.trim() && searchAccounts.length === 0 && searchPosts.length === 0 && <div className="empty-state"><Search /><h3>No results found</h3><p>Try another word or username.</p></div>}{!search.trim() && <div className="empty-state"><Search /><h3>Find people and conversations</h3><p>Search by a handle, account name or words in a post.</p></div>}</section>}
       {activePage === "account" && <section className="account-settings"><div className="timeline-header"><h1>Account settings</h1><button onClick={() => user ? setActivePage("profile") : setActivePage("home")}>Back</button></div><div className="settings-group"><h2>Appearance</h2><p>Choose how Poto looks on this device.</p><div className="theme-options"><button className={theme === "light" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("light")}><span className="theme-preview light-preview" />Light</button><button className={theme === "dark" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("dark")}><span className="theme-preview dark-preview" />Dark</button></div></div><p className="settings-note">Your appearance preference is saved on this device.</p><div className="settings-group"><h2>About Poto</h2><p>Learn more, get help or read our policies.</p><div className="settings-links"><button onClick={() => setActivePage("about")}>About Poto</button><button onClick={() => setActivePage("community")}>Community Guidelines</button><button onClick={() => setActivePage("support")}>Support</button><button onClick={() => setActivePage("terms")}>Terms of Service</button><button onClick={() => setActivePage("privacy")}>Privacy Policy</button><button onClick={() => setActivePage("cookies")}>Cookie Policy</button><button onClick={() => { setCookieChoice(""); setActivePage("home"); }}>Cookie settings</button></div></div></section>}
       {(["about","terms","privacy","cookies","support","community"] as const).includes(activePage as any) && <section className="info-page">
         <div className="timeline-header"><h1>{({about:"About Poto",terms:"Terms of Service",privacy:"Privacy Policy",cookies:"Cookie Policy",support:"Support",community:"Community Guidelines"})[activePage as "about"|"terms"|"privacy"|"cookies"|"support"|"community"]}</h1><button onClick={() => setActivePage("home")}>Home</button></div>
@@ -315,7 +347,7 @@ function App() {
 
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
-      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")} aria-label="Account settings"><Settings size={16} /> Settings</button><button className="edit-profile-button" onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit profile</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}{user?.username?.toLowerCase() === "potoapp" && <VerifiedBadge />}</h2><span>@{user?.username || "guest"}</span><p className={user?.bio ? "profile-bio" : "profile-bio profile-bio-empty"}>{user?.bio || "Add a short bio so people can get to know you."}</p><button className="profile-bio-edit" onClick={() => setEditOpen(true)}> {user?.bio ? "Edit bio" : "Add bio"} </button>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong>{user.username.toLowerCase() === "potoapp" && <VerifiedBadge />}<span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} title={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)}>{post.commentsLocked ? <Unlock size={17}/> : <Lock size={17}/>}</button></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18}/><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}</div></div></article>)}</div></section>}
+      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")} aria-label="Account settings"><Settings size={16} /> Settings</button><button className="edit-profile-button" onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit profile</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}{user?.username?.toLowerCase() === "potoapp" && <VerifiedBadge />}</h2><span>@{user?.username || "guest"}</span><p className={user?.bio ? "profile-bio" : "profile-bio profile-bio-empty"}>{user?.bio || "Add a short bio so people can get to know you."}</p><button className="profile-bio-edit" onClick={() => setEditOpen(true)}> {user?.bio ? "Edit bio" : "Add bio"} </button>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username.toLowerCase() === user.username.toLowerCase()).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong>{user.username.toLowerCase() === "potoapp" && <VerifiedBadge />}<span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} title={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)}>{post.commentsLocked ? <Unlock size={17}/> : <Lock size={17}/>}</button></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18}/><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}</div></div></article>)}</div></section>}
     </main>
 
     <aside className="right-rail">
