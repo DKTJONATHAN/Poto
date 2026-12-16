@@ -47,21 +47,6 @@ function FeedSkeleton() {
 
 function App() {
   const [isLoading, setIsLoading] = useState(true);
-  useEffect(() => {
-    let active = true;
-    fetch(`${import.meta.env.VITE_API_URL || ""}/api/posts?limit=30`, { credentials: "include" })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => {
-        if (active && data?.posts) setPosts(data.posts.map((p: any, i: number) => ({
-          id: p.id, name: p.display_name, username: p.username, country: p.country,
-          initials: p.display_name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join("").toUpperCase(),
-          color: avatarColors[i % avatarColors.length], time: new Date(p.created_at).toLocaleString(), body: p.body, replies: 0
-        })));
-      })
-      .catch(() => {})
-      .finally(() => { if (active) setIsLoading(false); });
-    return () => { active = false; };
-  }, []);
 
   const [user, setUser] = useState<PotoUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -77,6 +62,22 @@ function App() {
   const [replyText, setReplyText] = useState("");
   const [notice, setNotice] = useState("");
   const requireAccount = () => { if (!user) { setAuthOpen(true); return false; } return true; };
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${import.meta.env.VITE_API_URL || ""}/api/posts?limit=30`, { credentials: "include" })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (active && data?.posts) setPosts(data.posts.map((p: any, i: number) => ({
+          id: p.id, name: p.display_name, username: p.username, country: p.country,
+          initials: p.display_name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join("").toUpperCase(),
+          color: avatarColors[i % avatarColors.length], time: new Date(p.created_at).toLocaleString(), body: p.body, replies: Number(p.reply_count || 0)
+        })));
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const visiblePosts = useMemo(() => {
     let result = [...posts];
