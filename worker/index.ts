@@ -109,7 +109,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   if (path === "/api/auth/register" && request.method === "POST") {
-    if (!await rateLimit(env, `register:${ip}`, 3, 3600)) return fail("Too many registration attempts. Try again later.", 429);
+    if (!await rateLimit(env, `register:${ip}`, 10, 3600)) return fail("Too many registration attempts from this network. Please try again later.", 429);
     const data = await bodyJson(request);
     if (!data || !validText(data.username, 24) || !/^[a-zA-Z0-9_]{3,24}$/.test(data.username.trim()) ||
         !validText(data.email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()) ||
