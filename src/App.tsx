@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft, ArrowUpRight, Camera, ChevronDown, Globe2, Home,
+  ArrowUpRight, ChevronDown, Globe2, Home,
   ImagePlus, MessageCircle, MoreHorizontal, Plus, Search, Send, X,
 } from "lucide-react";
 
