@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Home, Search, Bell, Mail, UserRound, MoreHorizontal,
   MapPin, MessageCircle, Plus, X, Send, Globe2
@@ -25,7 +25,32 @@ function Avatar({ initials, color }: { initials: string; color: string }) {
   return <div className="avatar" style={{ background: color }}>{initials}</div>;
 }
 
+function PostSkeleton() {
+  return <article className="post skeleton-post" aria-hidden="true">
+    <div className="skeleton-avatar skeleton-shimmer" />
+    <div className="post-content">
+      <div className="skeleton-meta"><span className="skeleton-shimmer skeleton-name" /><span className="skeleton-shimmer skeleton-handle" /><span className="skeleton-shimmer skeleton-time" /></div>
+      <div className="skeleton-line skeleton-shimmer" />
+      <div className="skeleton-line skeleton-line-short skeleton-shimmer" />
+      <div className="skeleton-actions"><span className="skeleton-shimmer" /><span className="skeleton-shimmer" /></div>
+    </div>
+  </article>;
+}
+
+function FeedSkeleton() {
+  return <div className="feed-skeleton" role="status" aria-label="Loading posts">
+    {Array.from({ length: 4 }, (_, i) => <PostSkeleton key={i} />)}
+    <span className="sr-only">Loading posts…</span>
+  </div>;
+}
+
 function App() {
+  const [isLoading, setIsLoading] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIsLoading(false), 650);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const [scope, setScope] = useState<Scope>("For you");
   const [posts, setPosts] = useState(initialPosts);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -115,7 +140,7 @@ function App() {
         </section>
       </>}
 
-      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>{post.name}</strong><span>@{post.username}</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => setReplyTo(post)}><MessageCircle size={18} /><span>{post.replies}</span></button></div></div></article>)}</div></section>}
+      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>{post.name}</strong><span>@{post.username}</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => setReplyTo(post)}><MessageCircle size={18} /><span>{post.replies}</span></button></div></div></article>)}</div></section>}
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
       {activePage === "profile" && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>You</h2><span>@you</span><p>Here to think out loud and hear what others have to say.</p><small>Joined today</small></div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => p.username === "you").map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>You</strong><span>@you</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
