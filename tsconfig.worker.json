@@ -6,7 +6,15 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ]
   },
-  "include": ["worker/**/*.ts", "worker/**/*.d.ts"]
+  "include": [
+    "worker/**/*.ts",
+    "worker/**/*.d.ts",
+    "functions/**/*.ts"
+  ]
 }
