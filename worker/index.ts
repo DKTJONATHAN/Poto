@@ -136,7 +136,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!constantTimeEqual(candidate, user.password_hash)) return fail("Incorrect login details.", 401);
     const token = randomHex(32), tokenHash = await hashToken(token);
     const expires = new Date(Date.now() + 30 * 86400000).toISOString();
-    await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(id(), user.id, tokenHash, expires).run();
+    await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(id(), user!.id, tokenHash, expires).run();
     return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, 30 * 86400) });
   }
 
@@ -166,7 +166,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!user) return fail("Sign in required.",401);
     const data=await bodyJson(request);
     if (!data || !validText(data.displayName,60) || !validText(data.username,24) || !/^[a-zA-Z0-9_]{3,24}$/.test(String(data.username).trim()) || !validText(data.country,80) || typeof data.bio!=="string" || data.bio.length>160) return fail("Check your profile details. Bio can be up to 160 characters.");
-    try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim(),String(data.country).trim(),data.bio.trim(),user.id).run(); } catch { return fail("That username is already in use.",409); }
+    try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim(),String(data.country).trim(),data.bio.trim(),user!.id).run(); } catch { return fail("That username is already in use.",409); }
     return json({user:await currentUser(request,env)});
   }
 
@@ -174,12 +174,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!user) return fail("Sign in required.", 401);
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A post must contain 1–500 characters.");
-    const allowed = await enforceUserAction(env, user.id, "post");
+    const allowed = await enforceUserAction(env, user!.id, "post");
     if (!allowed.ok) return fail(allowed.message, 429, { retryAfter: allowed.retryAfter });
     const postId = id();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO posts(id,user_id,body) VALUES(?,?,?)").bind(postId, user.id, data.body.trim()),
-      env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user.id)
+      env.DB.prepare("INSERT INTO posts(id,user_id,body) VALUES(?,?,?)").bind(postId, user!.id, data.body.trim()),
+      env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user!.id)
     ]);
     return json({ ok: true, id: postId }, 201);
   }
@@ -197,12 +197,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!data || !validText(data.body, 500)) return fail("A reply must contain 1–500 characters.");
     const exists = await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(replyMatch[1]).first();
     if (!exists) return fail("Post not found.", 404);
-    const allowed = await enforceUserAction(env, user.id, "reply");
+    const allowed = await enforceUserAction(env, user!.id, "reply");
     if (!allowed.ok) return fail(allowed.message, 429, { retryAfter: allowed.retryAfter });
     const replyId = id();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO replies(id,post_id,user_id,body) VALUES(?,?,?,?)").bind(replyId, replyMatch[1], user.id, data.body.trim()),
-      env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user.id)
+      env.DB.prepare("INSERT INTO replies(id,post_id,user_id,body) VALUES(?,?,?,?)").bind(replyId, replyMatch[1], user!.id, data.body.trim()),
+      env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user!.id)
     ]);
     return json({ ok: true, id: replyId }, 201);
   }
