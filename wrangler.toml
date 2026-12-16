@@ -1,3 +1,16 @@
 name = "poto"
 compatibility_date = "2026-12-16"
 pages_build_output_dir = "./dist"
+
+[vars]
+APP_ORIGIN = "https://potoapp.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "potoapp"
+database_id = "2b5e5291-ac51-4573-aca5-aa0acf27ba39"
+migrations_dir = "./migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "potoapp"
