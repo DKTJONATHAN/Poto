@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AuthPage, EditProfileModal, type PotoUser } from "./Auth";
 import {
-  Home, Search, Bell, Mail, UserRound, MoreHorizontal,
+  Home, Search, Bell, Mail, UserRound, MoreHorizontal, Settings,
   MapPin, MessageCircle, Plus, X, Send, Globe2
 } from "lucide-react";
 
@@ -81,6 +81,8 @@ function App() {
   const [search, setSearch] = useState("");
   const [replyTo, setReplyTo] = useState<Post | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [replies, setReplies] = useState<any[]>([]);
+  const [repliesLoading, setRepliesLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const requireAccount = () => { if (!user) { setAuthOpen(true); return false; } return true; };
 
@@ -127,6 +129,21 @@ function App() {
       setDraft(""); setComposerOpen(false); setActivePage("home"); setScope("For you"); flash("Your thought is out there.");
     } catch (error) { flash(error instanceof Error ? error.message : "Could not publish your post."); }
   }
+  async function openReplies(post: Post) {
+    setReplyTo(post);
+    setReplyText("");
+    setReplies([]);
+    setRepliesLoading(true);
+    try {
+      const response = await fetch(`/api/posts/${post.id}/replies?limit=100`, { credentials: "include" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load replies.");
+      setReplies(Array.isArray(data.replies) ? data.replies : []);
+    } catch (error) {
+      flash(error instanceof Error ? error.message : "Could not load replies.");
+    } finally { setRepliesLoading(false); }
+  }
+
   async function sendReply() {
     if (!requireAccount()) return;
     if (!replyText.trim() || !replyTo) return;
@@ -135,7 +152,11 @@ function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not publish your reply.");
       setPosts(current => current.map(post => post.id === replyTo.id ? { ...post, replies: post.replies + 1 } : post));
-      setReplyText(""); setReplyTo(null); flash("Reply added.");
+      setReplyText("");
+      const refreshed = await fetch(`/api/posts/${replyTo.id}/replies?limit=100`, { credentials: "include" });
+      const refreshedData = await refreshed.json().catch(() => ({}));
+      if (refreshed.ok && Array.isArray(refreshedData.replies)) setReplies(refreshedData.replies);
+      flash("Reply added.");
     } catch (error) { flash(error instanceof Error ? error.message : "Could not reply."); }
   }
 
@@ -155,14 +176,14 @@ function App() {
         {navItems.map(({ id, label, icon: Icon }) => <button key={id} className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => id === "profile" ? openProfile() : setActivePage(id)}><Icon size={25} strokeWidth={activePage === id ? 2.5 : 1.8} /><span>{label}</span></button>)}
       </nav>
       <button className="compose-button" onClick={() => { if (requireAccount()) setComposerOpen(true); }}>Post</button>
-      <button className="account-chip" onClick={openProfile}><div className="mini-avatar">{user?.display_name?.[0] || "?"}</div><div><strong>{user?.display_name || "Guest"}</strong><span>@{user?.username || "guest"}</span></div><MoreHorizontal size={19} /></button>
+      <button className="account-settings-shortcut" onClick={() => setActivePage("account")} aria-label="Account settings" title="Account settings"><Settings size={19} /><span>Settings</span></button><button className="account-chip" onClick={openProfile}><div className="mini-avatar">{user?.display_name?.[0] || "?"}</div><div><strong>{user?.display_name || "Guest"}</strong><span>@{user?.username || "guest"}</span></div><MoreHorizontal size={19} /></button>
     </aside>
 
     <main className="main-column">
       <header className="mobile-topbar">
         <button className="mobile-avatar" onClick={openProfile}>Y</button>
         <button className="mobile-brand" onClick={() => setActivePage("home")}><img src="/logo.jpg" alt="Poto" /></button>
-        <button className="mobile-more" onClick={() => setActivePage("account")}><MoreHorizontal /></button>
+        <button className="mobile-more" onClick={() => setActivePage("account")} aria-label="Account settings" title="Account settings"><Settings /></button>
       </header>
 
       {activePage === "home" && <>
@@ -184,7 +205,7 @@ function App() {
               <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label="More post options" onClick={() => flash("More post options will be available soon.")}><MoreHorizontal size={19} /></button></div>
               <p className="post-body">{post.body}</p>
               {post.image && <img className="post-image" src={post.image} alt="Post attachment" />}
-              <div className="post-actions"><button onClick={() => { if (requireAccount()) setReplyTo(post); }}><MessageCircle size={18} /><span>{post.replies}</span></button><button onClick={() => flash("Sharing will be available soon.")}><Send size={17} /><span>Share</span></button></div>
+              <div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button><button onClick={() => flash("Sharing will be available soon.")}><Send size={17} /><span>Share</span></button></div>
             </div>
           </article>)}
           {visiblePosts.length === 0 && <div className="empty-state"><Search /><h3>No conversations found</h3><p>Try another search or explore a different feed.</p></div>}
@@ -195,7 +216,7 @@ function App() {
       {activePage === "account" && <section className="account-settings"><div className="timeline-header"><h1>Account settings</h1><button onClick={() => user ? setActivePage("profile") : setActivePage("home")}>Back</button></div><div className="settings-group"><h2>Appearance</h2><p>Choose how Poto looks on this device.</p><div className="theme-options"><button className={theme === "light" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("light")}><span className="theme-preview light-preview" />Light</button><button className={theme === "dark" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("dark")}><span className="theme-preview dark-preview" />Dark</button></div></div><p className="settings-note">Your appearance preference is saved on this device.</p></section>}
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
-      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")}>Settings</button><button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong><span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
+      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")} aria-label="Account settings"><Settings size={16} /> Settings</button><button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong><span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
     </main>
 
     <aside className="right-rail">
@@ -216,7 +237,7 @@ function App() {
     {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}
     {editOpen && user && <EditProfileModal user={user} onClose={() => setEditOpen(false)} onSaved={u => { setUser(u); setEditOpen(false); flash("Profile updated."); }} />}
     {composerOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setComposerOpen(false); }}><section className="composer-modal"><div className="modal-head"><strong>Write a post</strong><button onClick={() => setComposerOpen(false)} aria-label="Close"><X /></button></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} placeholder="What is happening?" autoFocus /></div><div className="composer-foot"><span>{draft.length}/500</span><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Post</button></div></section></div>}
-    {replyTo && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setReplyTo(null); }}><section className="composer-modal"><div className="modal-head"><strong>Reply</strong><button onClick={() => setReplyTo(null)} aria-label="Close"><X /></button></div><div className="reply-context"><strong>{replyTo.name}</strong><p>{replyTo.body}</p></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={500} placeholder="Post your reply" autoFocus /></div><div className="composer-foot"><span>{replyText.length}/500</span><button className="publish-button" disabled={!replyText.trim()} onClick={sendReply}>Reply</button></div></section></div>}
+    {replyTo && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setReplyTo(null); }}><section className="composer-modal replies-modal"><div className="modal-head"><strong>Conversation</strong><button onClick={() => setReplyTo(null)} aria-label="Close"><X /></button></div><div className="reply-context"><strong>{replyTo.name} · @{replyTo.username}</strong><p>{replyTo.body}</p></div><div className="replies-list">{repliesLoading ? <p className="replies-empty">Loading replies…</p> : replies.length ? replies.map(reply => <article className="reply-item" key={reply.id}><div className="reply-item-heading"><strong>{reply.display_name}</strong><span>@{reply.username}</span><time>{relativeTime(reply.created_at)}</time></div><p>{reply.body}</p></article>) : <p className="replies-empty">No replies yet. Start the conversation.</p>}</div><div className="reply-compose"><textarea value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={500} placeholder={user ? "Write a reply…" : "Sign in to join the conversation"} onFocus={() => { if (!user) setAuthOpen(true); }} /><div className="composer-foot"><span>{replyText.length}/500</span><button className="publish-button" disabled={!replyText.trim() || !user} onClick={sendReply}>Reply</button></div></div></section></div>}
     {notice && <div className="toast">{notice}</div>}
     <button className="mobile-fab" onClick={() => { if (requireAccount()) setComposerOpen(true); }} aria-label="Compose post"><Plus /></button>
   </div>;
