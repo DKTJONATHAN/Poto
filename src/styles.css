@@ -223,3 +223,10 @@
 .post-author { display: flex; align-items: center; flex-wrap: wrap; gap: 0 3px; }
 .post-author .verified-badge { margin-left: 0; }
 .reply-item-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+
+
+.search-account-list { display: flex; flex-direction: column; border-bottom: 1px solid var(--line, #e8e8e8); }
+.search-account { display: flex; align-items: center; gap: 12px; padding: 13px 18px; border-top: 1px solid var(--line, #e8e8e8); }
+.search-account > div:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.search-account strong { display: flex; align-items: center; font-weight: 700; }
+.search-account span, .search-account small { color: var(--muted, #777); font-size: 13px; }
