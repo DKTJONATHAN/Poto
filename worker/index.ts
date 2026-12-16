@@ -1,0 +1,205 @@
+interface Env {
+  DB: D1Database;
+  MEDIA?: R2Bucket;
+  APP_ORIGIN: string;
+}
+
+const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
+const fail = (message: string, status = 400, extra: Record<string, unknown> = {}) => json({ error: message, ...extra }, status);
+const now = () => new Date().toISOString();
+const id = () => crypto.randomUUID();
+const encoder = new TextEncoder();
+const bytesToHex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+const hexToBytes = (hex: string) => new Uint8Array(hex.match(/.{2}/g)?.map(v => parseInt(v, 16)) ?? []);
+const randomHex = (length = 16) => bytesToHex(crypto.getRandomValues(new Uint8Array(length)));
+const hashToken = async (token: string) => bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(token))));
+
+async function hashPassword(password: string, saltHex: string) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: hexToBytes(saltHex), iterations: 600000 }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+function constantTimeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function cookie(request: Request, name: string) {
+  return request.headers.get("Cookie")?.split(";").map(v => v.trim()).find(v => v.startsWith(name + "="))?.slice(name.length + 1);
+}
+function sessionCookie(token: string, maxAge: number) {
+  return `poto_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+}
+async function rateLimit(env: Env, key: string, limit: number, windowSeconds: number) {
+  const start = Math.floor(Date.now() / (windowSeconds * 1000)) * windowSeconds;
+  const bucket = `${key}:${windowSeconds}:${start}`;
+  const row = await env.DB.prepare(`INSERT INTO ip_rate_limits(bucket_key,window_start,hits) VALUES(?,?,1)
+    ON CONFLICT(bucket_key) DO UPDATE SET hits=hits+1 RETURNING hits`).bind(bucket, start).first<{hits:number}>();
+  if ((row?.hits ?? limit + 1) > limit) return false;
+  return true;
+}
+async function currentUser(request: Request, env: Env) {
+  const token = cookie(request, "poto_session");
+  if (!token) return null;
+  const tokenHash = await hashToken(decodeURIComponent(token));
+  return env.DB.prepare(`SELECT u.id,u.username,u.email,u.display_name,u.country,u.created_at
+    FROM sessions s JOIN users u ON u.id=s.user_id
+    WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'`).bind(tokenHash, now()).first<any>();
+}
+async function bodyJson(request: Request) {
+  try { return await request.json() as Record<string, unknown>; } catch { return null; }
+}
+function validText(value: unknown, max = 500): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
+}
+function dayKey() { return new Date().toISOString().slice(0, 10); }
+
+async function enforceUserAction(env: Env, userId: string, action: "post" | "reply") {
+  const day = dayKey();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const isPost = action === "post";
+  const countColumn = isPost ? "posts_count" : "replies_count";
+  const timeColumn = isPost ? "last_post_at" : "last_reply_at";
+  const dailyMax = isPost ? 30 : 100;
+  const cooldown = isPost ? 10 : 3;
+  const sql = `INSERT INTO user_daily_limits(user_id,day_key,${countColumn},${timeColumn}) VALUES(?,?,1,?)
+    ON CONFLICT(user_id,day_key) DO UPDATE SET
+      ${countColumn}=${countColumn}+1,${timeColumn}=excluded.${timeColumn}
+    WHERE ${countColumn} < ? AND (${timeColumn}=0 OR excluded.${timeColumn}-${timeColumn} >= ?)
+    RETURNING ${countColumn} AS used`;
+  const result = await env.DB.prepare(sql).bind(userId, day, timestamp, dailyMax, cooldown).first<{used:number}>();
+  if (!result) {
+    const row = await env.DB.prepare(`SELECT ${countColumn} AS used,${timeColumn} AS last FROM user_daily_limits WHERE user_id=? AND day_key=?`).bind(userId, day).first<{used:number;last:number}>();
+    if ((row?.used ?? 0) >= dailyMax) return { ok: false, message: `Daily ${action} limit reached.`, retryAfter: 86400 };
+    return { ok: false, message: "Please wait before trying again.", retryAfter: Math.max(1, cooldown - (timestamp - (row?.last ?? timestamp))) };
+  }
+  return { ok: true };
+}
+
+async function handle(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/$/, "") || "/";
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": env.APP_ORIGIN, "access-control-allow-credentials": "true", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS", "access-control-allow-headers": "Content-Type", "vary": "Origin" } });
+  const origin = request.headers.get("Origin");
+  if (origin && origin !== env.APP_ORIGIN) return fail("Origin not allowed.", 403);
+  if (path === "/api/health" && request.method === "GET") return json({ ok: true, service: "poto-api" });
+
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (path === "/api/auth/register" && request.method === "POST") {
+    if (!await rateLimit(env, `register:${ip}`, 3, 3600)) return fail("Too many registration attempts. Try again later.", 429);
+    const data = await bodyJson(request);
+    if (!data || !validText(data.username, 24) || !/^[a-zA-Z0-9_]{3,24}$/.test(data.username.trim()) ||
+        !validText(data.email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()) ||
+        !validText(data.displayName, 60) || !validText(data.country, 80) ||
+        typeof data.password !== "string" || data.password.length < 12 || data.password.length > 128) {
+      return fail("Check your details. Passwords must be 12–128 characters.");
+    }
+    const userId = id(), salt = randomHex(16), passwordHash = await hashPassword(data.password, salt);
+    try {
+      await env.DB.prepare("INSERT INTO users(id,username,email,display_name,country,password_hash,password_salt) VALUES(?,?,?,?,?,?,?)")
+        .bind(userId, data.username.trim(), data.email.trim().toLowerCase(), data.displayName.trim(), data.country.trim(), passwordHash, salt).run();
+    } catch { return fail("That username or email is already registered.", 409); }
+    return json({ ok: true, message: "Account created. Sign in to continue." }, 201);
+  }
+
+  if (path === "/api/auth/login" && request.method === "POST") {
+    if (!await rateLimit(env, `login:${ip}`, 5, 900)) return fail("Too many login attempts. Try again in 15 minutes.", 429);
+    const data = await bodyJson(request);
+    if (!data || !validText(data.identifier, 254) || typeof data.password !== "string") return fail("Enter your username or email and password.");
+    const user = await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE (username=? COLLATE NOCASE OR email=? COLLATE NOCASE) LIMIT 1")
+      .bind(data.identifier.trim(), data.identifier.trim()).first<any>();
+    if (!user || user.status !== "active") return fail("Incorrect login details.", 401);
+    const candidate = await hashPassword(data.password, user.password_salt);
+    if (!constantTimeEqual(candidate, user.password_hash)) return fail("Incorrect login details.", 401);
+    const token = randomHex(32), tokenHash = await hashToken(token);
+    const expires = new Date(Date.now() + 30 * 86400000).toISOString();
+    await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(id(), user.id, tokenHash, expires).run();
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, 30 * 86400) });
+  }
+
+  if (path === "/api/auth/logout" && request.method === "POST") {
+    const token = cookie(request, "poto_session");
+    if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await hashToken(decodeURIComponent(token))).run();
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+  const user = await currentUser(request, env);
+  if (path === "/api/me" && request.method === "GET") return user ? json({ user }) : fail("Sign in required.", 401);
+  if (!user) return fail("Sign in required.", 401);
+
+  if (path === "/api/posts" && request.method === "GET") {
+    const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit") ?? 20) || 20));
+    const before = url.searchParams.get("before");
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,u.username,u.display_name,u.country
+      FROM posts p JOIN users u ON u.id=p.user_id
+      ${before ? "WHERE p.created_at < ?" : ""}
+      ORDER BY p.created_at DESC,p.id DESC LIMIT ?`).bind(...(before ? [before, limit] : [limit])).all();
+    return json({ posts: rows.results });
+  }
+
+  if (path === "/api/posts" && request.method === "POST") {
+    const data = await bodyJson(request);
+    if (!data || !validText(data.body, 500)) return fail("A post must contain 1–500 characters.");
+    const allowed = await enforceUserAction(env, user.id, "post");
+    if (!allowed.ok) return fail(allowed.message, 429, { retryAfter: allowed.retryAfter });
+    const postId = id();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO posts(id,user_id,body) VALUES(?,?,?)").bind(postId, user.id, data.body.trim()),
+      env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user.id)
+    ]);
+    return json({ ok: true, id: postId }, 201);
+  }
+
+  const replyMatch = path.match(/^\/api\/posts\/([a-f0-9-]+)\/replies$/i);
+  if (replyMatch && request.method === "GET") {
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? 30) || 30));
+    const rows = await env.DB.prepare("SELECT r.id,r.body,r.created_at,u.username,u.display_name FROM replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? ORDER BY r.created_at ASC LIMIT ?")
+      .bind(replyMatch[1], limit).all();
+    return json({ replies: rows.results });
+  }
+  if (replyMatch && request.method === "POST") {
+    const data = await bodyJson(request);
+    if (!data || !validText(data.body, 500)) return fail("A reply must contain 1–500 characters.");
+    const exists = await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(replyMatch[1]).first();
+    if (!exists) return fail("Post not found.", 404);
+    const allowed = await enforceUserAction(env, user.id, "reply");
+    if (!allowed.ok) return fail(allowed.message, 429, { retryAfter: allowed.retryAfter });
+    const replyId = id();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO replies(id,post_id,user_id,body) VALUES(?,?,?,?)").bind(replyId, replyMatch[1], user.id, data.body.trim()),
+      env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user.id)
+    ]);
+    return json({ ok: true, id: replyId }, 201);
+  }
+
+  if (path === "/api/search" && request.method === "GET") {
+    if (!await rateLimit(env, `search:${user.id}`, 30, 60)) return fail("Search is moving too quickly. Try again shortly.", 429);
+    const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
+    if (!q) return json({ posts: [] });
+    const rows = await env.DB.prepare("SELECT p.id,p.body,p.created_at,u.username,u.display_name,u.country FROM posts p JOIN users u ON u.id=p.user_id WHERE p.body LIKE ? ORDER BY p.created_at DESC LIMIT 20")
+      .bind(`%${q.replace(/[%_\\]/g, "\\$&")}%`).all();
+    return json({ posts: rows.results });
+  }
+  return fail("Not found.", 404);
+}
+
+export default {
+  fetch(request: Request, env: Env) { return handle(request, env).catch(() => fail("Something went wrong.", 500)); },
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil((async () => {
+      const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+      const expired = await env.DB.prepare("SELECT id FROM users WHERE last_post_at <= ? LIMIT 100").bind(cutoff).all<{id:string}>();
+      for (const row of expired.results) {
+        if (env.MEDIA) {
+          const objects = await env.MEDIA.list({ prefix: `users/${row.id}/`, limit: 1000 });
+          if (objects.objects.length) await env.MEDIA.delete(objects.objects.map(o => o.key));
+        }
+        await env.DB.prepare("DELETE FROM users WHERE id=?").bind(row.id).run();
+      }
+      await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now()).run();
+      await env.DB.prepare("DELETE FROM ip_rate_limits WHERE window_start < ?").bind(Math.floor(Date.now()/1000)-86400).run();
+    })());
+  }
+};
