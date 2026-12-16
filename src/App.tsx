@@ -44,14 +44,18 @@ function FeedSkeleton() {
   </div>;
 }
 
-function App() {
+function App() {\n  const requireAccount = () => { if (!user) { setAuthOpen(true); return false; } return true; };
   const [isLoading, setIsLoading] = useState(true);
   useEffect(() => {
     const timer = window.setTimeout(() => setIsLoading(false), 650);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const [user, setUser] = useState<PotoUser | null>(null);\n  const [authOpen, setAuthOpen] = useState(false);\n  const [editOpen, setEditOpen] = useState(false);\n  useEffect(() => { fetch(`${import.meta.env.VITE_API_URL || ""}/api/me`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { if (d?.user) setUser(d.user); }).catch(() => {}); }, []);\n  const [scope, setScope] = useState<Scope>("For you");
+  const [user, setUser] = useState<PotoUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  useEffect(() => { fetch(`${import.meta.env.VITE_API_URL || ""}/api/me`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { if (d?.user) setUser(d.user); }).catch(() => {}); }, []);
+  const [scope, setScope] = useState<Scope>("For you");
   const [posts, setPosts] = useState(initialPosts);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -104,7 +108,7 @@ function App() {
         {navItems.map(({ id, label, icon: Icon }) => <button key={id} className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => setActivePage(id)}><Icon size={25} strokeWidth={activePage === id ? 2.5 : 1.8} /><span>{label}</span></button>)}
       </nav>
       <button className="compose-button" onClick={() => { if (requireAccount()) setComposerOpen(true); }}>Post</button>
-      <button className="account-chip" onClick={() => setActivePage("profile")}><div className="mini-avatar">{user?.display_name?.[0] || "?"}</div><div><strong>{user?.display_name || "Guest"}</strong><span>@{user?.username || "guest"}</span></div><MoreHorizontal size={19} /></div>
+      <button className="account-chip" onClick={() => setActivePage("profile")}><div className="mini-avatar">{user?.display_name?.[0] || "?"}</div><div><strong>{user?.display_name || "Guest"}</strong><span>@{user?.username || "guest"}</span></div><MoreHorizontal size={19} /></button>
     </aside>
 
     <main className="main-column">
@@ -161,6 +165,8 @@ function App() {
       <button className={activePage === "profile" ? "mobile-nav-active" : ""} onClick={() => setActivePage("profile")} aria-label="Profile"><UserRound /></button>
     </nav>
 
+    {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}
+    {editOpen && user && <EditProfileModal user={user} onClose={() => setEditOpen(false)} onSaved={u => { setUser(u); setEditOpen(false); flash("Profile updated."); }} />}
     {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}\n    {editOpen && user && <EditProfileModal user={user} onClose={() => setEditOpen(false)} onSaved={u => { setUser(u); setEditOpen(false); flash("Profile updated."); }} />}\n    {composerOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setComposerOpen(false); }}><section className="composer-modal"><div className="modal-head"><strong>Write a post</strong><button onClick={() => setComposerOpen(false)} aria-label="Close"><X /></button></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} placeholder="What is happening?" autoFocus /></div><div className="composer-foot"><span>{draft.length}/500</span><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Post</button></div></section></div>}
     {replyTo && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setReplyTo(null); }}><section className="composer-modal"><div className="modal-head"><strong>Reply</strong><button onClick={() => setReplyTo(null)} aria-label="Close"><X /></button></div><div className="reply-context"><strong>{replyTo.name}</strong><p>{replyTo.body}</p></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={500} placeholder="Post your reply" autoFocus /></div><div className="composer-foot"><span>{replyText.length}/500</span><button className="publish-button" disabled={!replyText.trim()} onClick={sendReply}>Reply</button></div></section></div>}
     {notice && <div className="toast">{notice}</div>}
