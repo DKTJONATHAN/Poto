@@ -114,8 +114,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!data || !validText(data.username, 24) || !/^[a-zA-Z0-9_]{3,24}$/.test(data.username.trim()) ||
         !validText(data.email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()) ||
         !validText(data.displayName, 60) || !validText(data.country, 80) ||
-        typeof data.password !== "string" || data.password.length < 12 || data.password.length > 128) {
-      return fail("Check your details. Passwords must be 12–128 characters.");
+        typeof data.password !== "string" || data.password.length < 8 || data.password.length > 128) {
+      return fail("Check your details. Passwords must be 8–128 characters.");
     }
     const userId = id(), salt = randomHex(16), passwordHash = await hashPassword(data.password, salt);
     try {
