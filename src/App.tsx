@@ -12,13 +12,6 @@ type Post = {
   replies: number; image?: string; createdAt?: string; commentsLocked?: boolean;
 };
 
-const initialPosts: Post[] = [
-  { id: 1, name: "Amara N.", username: "amaran", country: "Kenya", initials: "AN", color: "#f5d8d4", time: "8m", body: "Maybe the best thing about starting over is that you get to decide what deserves your energy this time.", replies: 4 },
-  { id: 2, name: "Brian Otieno", username: "brianot", country: "Kenya", initials: "BO", color: "#e9e2d8", time: "21m", body: "Nairobi has a way of making an ordinary Tuesday feel like three different stories happening at once.", replies: 2 },
-  { id: 3, name: "Zawadi M.", username: "zawadim", country: "Tanzania", initials: "ZM", color: "#e7def1", time: "34m", body: "What is one small thing that made your day better today?", replies: 8 },
-  { id: 4, name: "Daniel K.", username: "danielk", country: "Uganda", initials: "DK", color: "#dce5f2", time: "1h", body: "A good conversation can change the direction of an entire week. We need more of those.", replies: 3 },
-  { id: 5, name: "Leila Hassan", username: "leilah", country: "South Africa", initials: "LH", color: "#f1e4cf", time: "2h", body: "Learning to be comfortable with not having an opinion on everything. Peaceful, actually.", replies: 6 },
-];
 const scopes: Scope[] = ["For you", "Near You", "World"];
 const avatarColors = ["#f5d8d4", "#e9e2d8", "#e7def1", "#dce5f2", "#f1e4cf"];
 const pageFromPath = () => {
@@ -82,7 +75,8 @@ function App() {
   const [editOpen, setEditOpen] = useState(false);
   useEffect(() => { fetch(`${""}/api/me`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { if (d?.user) setUser(d.user); }).catch(() => {}); }, []);
   const [scope, setScope] = useState<Scope>("For you");
-  const [posts, setPosts] = useState(initialPosts);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [feedError, setFeedError] = useState("");
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [activePage, setActivePage] = useState<"home" | "search" | "notifications" | "messages" | "profile" | "account" | "about" | "terms" | "privacy" | "cookies" | "support" | "community">(pageFromPath);
@@ -115,15 +109,24 @@ function App() {
   useEffect(() => {
     let active = true;
     fetch(`${""}/api/posts?limit=30`, { credentials: "include" })
-      .then(response => response.ok ? response.json() : null)
+      .then(async response => {
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || `Could not load posts (HTTP ${response.status}).`);
+        }
+        return response.json();
+      })
       .then(data => {
-        if (active && data?.posts) setPosts(data.posts.map((p: any, i: number) => ({
+        if (active && Array.isArray(data?.posts)) {
+          setFeedError("");
+          setPosts(data.posts.map((p: any, i: number) => ({
           id: p.id, name: p.display_name, username: p.username, country: p.country,
           initials: p.display_name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join("").toUpperCase(),
           color: avatarColors[i % avatarColors.length], time: relativeTime(p.created_at), createdAt: p.created_at, body: p.body, replies: Number(p.reply_count || 0), commentsLocked: Boolean(p.comments_locked)
-        })));
+          })));
+        }
       })
-      .catch(() => {})
+      .catch(error => { if (active) setFeedError(error instanceof Error ? error.message : "Could not load posts."); })
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
   }, []);
@@ -215,12 +218,25 @@ function App() {
   }
   async function sharePost(post: Post) {
     const url = `${window.location.origin}/p/${post.id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: `${post.name} on Poto`, text: post.body, url });
-      else { await navigator.clipboard.writeText(url); flash("Post link copied."); }
-    } catch (error) {
-      if (error instanceof Error && error.name !== "AbortError") flash("Could not share this post.");
+    const copyLink = async () => {
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+        else {
+          const field = document.createElement("textarea");
+          field.value = url; field.setAttribute("readonly", "");
+          field.style.position = "fixed"; field.style.opacity = "0";
+          document.body.appendChild(field); field.select();
+          const copied = document.execCommand("copy"); field.remove();
+          if (!copied) throw new Error("Copy unavailable");
+        }
+        flash("Post link copied.");
+      } catch { flash("Could not copy the link. Open the post and copy its address."); }
+    };
+    if (navigator.share) {
+      try { await navigator.share({ title: `${post.name} on Poto`, text: post.body, url }); return; }
+      catch (error) { if (error instanceof Error && error.name === "AbortError") return; }
     }
+    await copyLink();
   }
   function chooseCookies(choice: "accepted" | "rejected") {
     window.localStorage.setItem("poto-cookie-choice", choice);
@@ -265,7 +281,7 @@ function App() {
           </div>
         </section>
         <section className="feed-list" aria-label="Posts">
-          {visiblePosts.map(post => <article className="post" key={post.id}>
+          {isLoading ? <FeedSkeleton /> : feedError ? <div className="empty-state"><h3>Posts could not load</h3><p>{feedError}</p><button onClick={() => window.location.reload()}>Try again</button></div> : visiblePosts.map(post => <article className="post" key={post.id}>
             <Avatar initials={post.initials} color={post.color} />
             <div className="post-content">
               <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time>{user?.username === post.username && <button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}>{post.commentsLocked ? <Unlock size={17} /> : <Lock size={17} />}</button>}</div>
@@ -292,7 +308,7 @@ function App() {
 
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
-      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")} aria-label="Account settings"><Settings size={16} /> Settings</button><button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong><span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} title={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)}>{post.commentsLocked ? <Unlock size={17}/> : <Lock size={17}/>}</button></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18}/><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}</div></div></article>)}</div></section>}
+      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")} aria-label="Account settings"><Settings size={16} /> Settings</button><button className="edit-profile-button" onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit profile</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p className={user?.bio ? "profile-bio" : "profile-bio profile-bio-empty"}>{user?.bio || "Add a short bio so people can get to know you."}</p><button className="profile-bio-edit" onClick={() => setEditOpen(true)}> {user?.bio ? "Edit bio" : "Add bio"} </button>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong><span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} title={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)}>{post.commentsLocked ? <Unlock size={17}/> : <Lock size={17}/>}</button></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18}/><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}</div></div></article>)}</div></section>}
     </main>
 
     <aside className="right-rail">
