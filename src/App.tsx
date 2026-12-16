@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
-  Home, Search, Bell, Mail, UserRound, MoreHorizontal, ImagePlus,
-  MapPin, MessageCircle, Plus, X, Send, Globe2
+  Home, Search, Bell, Mail, UserRound, MoreHorizontal,
+  MapPin, MessageCircle, X, Send, Globe2
 } from "lucide-react";
 
 type Scope = "For you" | "Near You" | "World";
