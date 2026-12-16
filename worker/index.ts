@@ -121,7 +121,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
     try {
       await env.DB.prepare("INSERT INTO users(id,username,email,display_name,country,password_hash,password_salt) VALUES(?,?,?,?,?,?,?)")
         .bind(userId, data.username.trim(), data.email.trim().toLowerCase(), data.displayName.trim(), data.country.trim(), passwordHash, salt).run();
-    } catch { return fail("That username or email is already registered.", 409); }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("Poto registration database error:", message);
+      if (/unique constraint|users\.username|users\.email/i.test(message)) {
+        return fail("That username or email is already registered.", 409);
+      }
+      return fail("Account creation is temporarily unavailable. Please try again later.", 500);
+    }
     return json({ ok: true, message: "Account created. Sign in to continue." }, 201);
   }
 
@@ -220,7 +227,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env) {
-    const response = await handle(request, env).catch(() => fail("Something went wrong.", 500));
+    const response = await handle(request, env).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("Poto API request failed:", new URL(request.url).pathname, message);
+      return fail("Something went wrong. Please try again.", 500);
+    });
     const headers = new Headers(response.headers);
     const origin = request.headers.get("Origin");
     if (origin === env.APP_ORIGIN) {
