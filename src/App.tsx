@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";\nimport { AuthPage, EditProfileModal, type PotoUser } from "./Auth";
 import {
   Home, Search, Bell, Mail, UserRound, MoreHorizontal,
   MapPin, MessageCircle, Plus, X, Send, Globe2
