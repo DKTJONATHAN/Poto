@@ -1,17 +1,16 @@
 import { useState } from "react";
 import { ArrowLeft, X, LoaderCircle, Eye, EyeOff } from "lucide-react";
 export type PotoUser={id:string;username:string;email:string;display_name:string;country:string;bio:string;created_at:string};
-const API=(import.meta.env.VITE_API_URL||"").replace(/\/$/,"");
+const API="";
 const countries=["Kenya","Uganda","Tanzania","Rwanda","Burundi","South Sudan","Ethiopia","Somalia","Nigeria","Ghana","South Africa","Other"];
 async function request(path:string,body:unknown,method="POST"){
- if(!API) throw new Error("Poto account service is not configured. The API Worker URL must be set in Cloudflare Pages as VITE_API_URL.");
  let r:Response;
  try { r=await fetch(API+path,{method,credentials:"include",headers:{"content-type":"application/json"},...(method==="GET"?{}:{body:JSON.stringify(body)})}); }
- catch { throw new Error("Could not reach Poto's account service. Check the API Worker URL and deployment."); }
+ catch { throw new Error("Could not reach Poto's account service. Check that Poto Pages Functions are deployed."); }
  const type=r.headers.get("content-type")||"";
  if(!type.includes("application/json")) {
-   if(r.status===404) throw new Error("Poto's API returned 404. Check that VITE_API_URL points to the deployed poto-api Worker, not the website.");
-   throw new Error(`Poto's API returned an unexpected response (HTTP ${r.status}). Check the Worker deployment and API URL.`);
+   if(r.status===404) throw new Error("Poto's API returned 404. Check that the Poto Pages Function is deployed.");
+   throw new Error(`Poto's API returned an unexpected response (HTTP ${r.status}). Check the Pages Functions deployment.`);
  }
  const d=await r.json().catch(()=>({error:"Poto's API returned invalid JSON."}));
  if(!r.ok)throw new Error(d.error||`Request failed (HTTP ${r.status}).`);
