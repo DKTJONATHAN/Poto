@@ -51,7 +51,7 @@ function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const [scope, setScope] = useState<Scope>("For you");
+  const [user, setUser] = useState<PotoUser | null>(null);\n  const [authOpen, setAuthOpen] = useState(false);\n  const [editOpen, setEditOpen] = useState(false);\n  useEffect(() => { fetch(`${import.meta.env.VITE_API_URL || ""}/api/me`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { if (d?.user) setUser(d.user); }).catch(() => {}); }, []);\n  const [scope, setScope] = useState<Scope>("For you");
   const [posts, setPosts] = useState(initialPosts);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -103,8 +103,8 @@ function App() {
       <nav className="primary-nav" aria-label="Main navigation">
         {navItems.map(({ id, label, icon: Icon }) => <button key={id} className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => setActivePage(id)}><Icon size={25} strokeWidth={activePage === id ? 2.5 : 1.8} /><span>{label}</span></button>)}
       </nav>
-      <button className="compose-button" onClick={() => setComposerOpen(true)}>Post</button>
-      <div className="account-chip"><div className="mini-avatar">Y</div><div><strong>You</strong><span>@you</span></div><MoreHorizontal size={19} /></div>
+      <button className="compose-button" onClick={() => { if (requireAccount()) setComposerOpen(true); }}>Post</button>
+      <button className="account-chip" onClick={() => setActivePage("profile")}><div className="mini-avatar">{user?.display_name?.[0] || "?"}</div><div><strong>{user?.display_name || "Guest"}</strong><span>@{user?.username || "guest"}</span></div><MoreHorizontal size={19} /></div>
     </aside>
 
     <main className="main-column">
@@ -122,8 +122,8 @@ function App() {
         <section className="compose-inline">
           <Avatar initials="Y" color={avatarColors[0]} />
           <div className="compose-inline-main">
-            <button className="compose-prompt" onClick={() => setComposerOpen(true)}>What is happening?</button>
-            <div className="compose-inline-bottom"><span><Globe2 size={14} /> Everyone can reply</span><button onClick={() => setComposerOpen(true)}>Post</button></div>
+            <button className="compose-prompt" onClick={() => { if (requireAccount()) setComposerOpen(true); }}>What is happening?</button>
+            <div className="compose-inline-bottom"><span><Globe2 size={14} /> Everyone can reply</span><button onClick={() => { if (requireAccount()) setComposerOpen(true); }}>Post</button></div>
           </div>
         </section>
         <section className="feed-list" aria-label="Posts">
@@ -133,7 +133,7 @@ function App() {
               <div className="post-meta"><strong>{post.name}</strong><span>@{post.username}</span><i>·</i><time>{post.time}</time><button className="more-button" aria-label="More post options" onClick={() => flash("More post options will be available soon.")}><MoreHorizontal size={19} /></button></div>
               <p className="post-body">{post.body}</p>
               {post.image && <img className="post-image" src={post.image} alt="Post attachment" />}
-              <div className="post-actions"><button onClick={() => setReplyTo(post)}><MessageCircle size={18} /><span>{post.replies}</span></button><button onClick={() => flash("Sharing will be available soon.")}><Send size={17} /><span>Share</span></button></div>
+              <div className="post-actions"><button onClick={() => { if (requireAccount()) setReplyTo(post); }}><MessageCircle size={18} /><span>{post.replies}</span></button><button onClick={() => flash("Sharing will be available soon.")}><Send size={17} /><span>Share</span></button></div>
             </div>
           </article>)}
           {visiblePosts.length === 0 && <div className="empty-state"><Search /><h3>No conversations found</h3><p>Try another search or explore a different feed.</p></div>}
@@ -143,7 +143,7 @@ function App() {
       {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>{post.name}</strong><span>@{post.username}</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => setReplyTo(post)}><MessageCircle size={18} /><span>{post.replies}</span></button></div></div></article>)}</div></section>}
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
-      {activePage === "profile" && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>You</h2><span>@you</span><p>Here to think out loud and hear what others have to say.</p><small>Joined today</small></div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => p.username === "you").map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>You</strong><span>@you</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
+      {activePage === "profile" && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1>{user && <button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button>}</div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <button className="edit-profile-button" onClick={() => setAuthOpen(true)}>Sign in</button>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>You</strong><span>@you</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
     </main>
 
     <aside className="right-rail">
@@ -161,7 +161,7 @@ function App() {
       <button className={activePage === "profile" ? "mobile-nav-active" : ""} onClick={() => setActivePage("profile")} aria-label="Profile"><UserRound /></button>
     </nav>
 
-    {composerOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setComposerOpen(false); }}><section className="composer-modal"><div className="modal-head"><strong>Write a post</strong><button onClick={() => setComposerOpen(false)} aria-label="Close"><X /></button></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} placeholder="What is happening?" autoFocus /></div><div className="composer-foot"><span>{draft.length}/500</span><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Post</button></div></section></div>}
+    {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}\n    {editOpen && user && <EditProfileModal user={user} onClose={() => setEditOpen(false)} onSaved={u => { setUser(u); setEditOpen(false); flash("Profile updated."); }} />}\n    {composerOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setComposerOpen(false); }}><section className="composer-modal"><div className="modal-head"><strong>Write a post</strong><button onClick={() => setComposerOpen(false)} aria-label="Close"><X /></button></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} placeholder="What is happening?" autoFocus /></div><div className="composer-foot"><span>{draft.length}/500</span><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Post</button></div></section></div>}
     {replyTo && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setReplyTo(null); }}><section className="composer-modal"><div className="modal-head"><strong>Reply</strong><button onClick={() => setReplyTo(null)} aria-label="Close"><X /></button></div><div className="reply-context"><strong>{replyTo.name}</strong><p>{replyTo.body}</p></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={500} placeholder="Post your reply" autoFocus /></div><div className="composer-foot"><span>{replyText.length}/500</span><button className="publish-button" disabled={!replyText.trim()} onClick={sendReply}>Reply</button></div></section></div>}
     {notice && <div className="toast">{notice}</div>}
     <button className="mobile-fab" onClick={() => setComposerOpen(true)} aria-label="Compose post"><Plus /></button>
