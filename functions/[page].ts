@@ -10,7 +10,8 @@ const pages: Record<string, { title: string; description: string }> = {
   terms: { title: "Terms of Service — Poto", description: "Read the Terms of Service for using Poto." },
   privacy: { title: "Privacy Policy — Poto", description: "Learn how Poto handles account information, public posts and privacy." },
   cookies: { title: "Cookie Policy — Poto", description: "Learn how Poto uses essential cookies and browser storage." },
-  support: { title: "Support — Poto", description: "Contact Poto support by WhatsApp or email." }
+  support: { title: "Support — Poto", description: "Contact Poto support by WhatsApp or email." },
+  community: { title: "Community Guidelines — Poto", description: "The community guidelines for respectful, safe and thoughtful conversations on Poto." }
 };
 const esc = (value: string) => value.replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
