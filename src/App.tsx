@@ -51,7 +51,7 @@ function App() {\n  const requireAccount = () => { if (!user) { setAuthOpen(true
     return () => window.clearTimeout(timer);
   }, []);
 
-  const [user, setUser] = useState<PotoUser | null>(null);
+  const [user, setUser] = useState<PotoUser | null>(null);\n  const requireAccount = () => { if (!user) { setAuthOpen(true); return false; } return true; };
   const [authOpen, setAuthOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   useEffect(() => { fetch(`${import.meta.env.VITE_API_URL || ""}/api/me`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { if (d?.user) setUser(d.user); }).catch(() => {}); }, []);
