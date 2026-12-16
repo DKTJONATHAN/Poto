@@ -268,7 +268,7 @@ function App() {
           {visiblePosts.map(post => <article className="post" key={post.id}>
             <Avatar initials={post.initials} color={post.color} />
             <div className="post-content">
-              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label="More post options" onClick={() => user?.username === post.username ? toggleComments(post) : flash("Only the author can change comment settings.")} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}>{post.commentsLocked ? <Unlock size={17} /> : <Lock size={17} />}</button></div>
+              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time>{user?.username === post.username && <button className="more-button" aria-label={post.commentsLocked ? "Unlock replies" : "Lock replies"} onClick={() => toggleComments(post)} title={post.commentsLocked ? "Unlock replies" : "Lock replies"}>{post.commentsLocked ? <Unlock size={17} /> : <Lock size={17} />}</button>}</div>
               <p className="post-body">{post.body}</p>
               {post.image && <img className="post-image" src={post.image} alt="Post attachment" />}
               <div className="post-actions"><button onClick={() => openReplies(post)}><MessageCircle size={18} /><span>{post.replies}</span></button>{post.commentsLocked && <span className="locked-label"><Lock size={12}/> Locked</span>}<button onClick={() => sharePost(post)}><Send size={17} /><span>Share</span></button></div>
