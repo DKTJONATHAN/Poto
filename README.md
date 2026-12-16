@@ -49,10 +49,10 @@ The daily cleanup cron is configured for 00:17 UTC. The inactivity clock resets 
 - `POST /api/auth/register` — username, email, display name, country and password (minimum 12 characters).
 - `POST /api/auth/login` — username or email plus password.
 - `POST /api/auth/logout` — revoke the current session.
-- `GET /api/me` — current authenticated account.
-- `GET /api/posts?limit=20&before=<ISO timestamp>` — bounded chronological feed page.
+- `GET /api/me` — current authenticated account.\n- `PATCH /api/me` — update display name, username, country and bio (signed in).
+- `GET /api/posts?limit=20&before=<ISO timestamp>` — public chronological feed page; no account required.
 - `POST /api/posts` — publish a post.
-- `GET /api/posts/:id/replies` — list replies.
+- `GET /api/posts/:id/replies` — public list of replies.
 - `POST /api/posts/:id/replies` — publish a reply.
 - `GET /api/search?q=<query>` — rate-limited text search.
 - `GET /api/health` — health check.
