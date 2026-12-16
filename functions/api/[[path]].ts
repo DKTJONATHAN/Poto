@@ -1,4 +1,4 @@
-import worker from "../worker/index";
+import worker from "../../worker/index";
 
 type PagesContext = {
   request: Request;
