@@ -171,6 +171,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === "/api/posts" && request.method === "POST") {
+    if (!user) return fail("Sign in required.", 401);
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A post must contain 1–500 characters.");
     const allowed = await enforceUserAction(env, user.id, "post");
@@ -191,6 +192,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ replies: rows.results });
   }
   if (replyMatch && request.method === "POST") {
+    if (!user) return fail("Sign in required.", 401);
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A reply must contain 1–500 characters.");
     const exists = await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(replyMatch[1]).first();
