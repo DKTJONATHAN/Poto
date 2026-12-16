@@ -105,7 +105,16 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": env.APP_ORIGIN, "access-control-allow-credentials": "true", "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "Content-Type", "vary": "Origin" } });
   const origin = request.headers.get("Origin");
   if (origin && origin !== env.APP_ORIGIN) return fail("Origin not allowed.", 403);
-  if (path === "/api/health" && request.method === "GET") return json({ ok: true, service: "poto-api" });
+  if (path === "/api/health" && request.method === "GET") {
+    try {
+      await env.DB.prepare("SELECT 1 AS connected").first();
+      return json({ ok: true, service: "poto-api", database: "connected" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("Poto health database check failed:", message);
+      return json({ ok: false, service: "poto-api", database: "unavailable" }, 503);
+    }
+  }
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   if (path === "/api/auth/register" && request.method === "POST") {
