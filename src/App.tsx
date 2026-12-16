@@ -45,7 +45,7 @@ function relativeTime(value?: string) {
 }
 
 function VerifiedBadge() {
-  return <svg className="verified-badge" viewBox="0 0 24 24" role="img" aria-label="Verified Poto account" title="Verified Poto account">
+  return <svg className="verified-badge" viewBox="0 0 24 24" role="img" aria-label="Verified Poto account">
     <path fill="currentColor" d="M12 1.25 14.2 2.6l2.58-.08 1.35 2.2 2.2 1.35-.08 2.58L21.6 11l-1.35 2.2.08 2.58-2.2 1.35-1.35 2.2-2.58-.08L12 20.6l-2.2-1.35-2.58.08-1.35-2.2-2.2-1.35.08-2.58L2.4 11l1.35-2.2-.08-2.58 2.2-1.35 1.35-2.2 2.58.08z" />
     <path d="m7.7 11.9 2.65 2.65 5.95-5.95" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>;
