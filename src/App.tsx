@@ -9,7 +9,7 @@ type Scope = "For you" | "Near You" | "World";
 type Post = {
   id: string | number; name: string; username: string; country: string;
   initials: string; color: string; time: string; body: string;
-  replies: number; image?: string;
+  replies: number; image?: string; createdAt?: string;
 };
 
 const initialPosts: Post[] = [
@@ -21,6 +21,24 @@ const initialPosts: Post[] = [
 ];
 const scopes: Scope[] = ["For you", "Near You", "World"];
 const avatarColors = ["#f5d8d4", "#e9e2d8", "#e7def1", "#dce5f2", "#f1e4cf"];
+
+function relativeTime(value?: string) {
+  if (!value) return "just now";
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return "just now";
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 10) return "just now";
+  if (seconds < 60) return `${seconds} secs ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} day${days === 1 ? "" : "s"} ago`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `${weeks} wk${weeks === 1 ? "" : "s"} ago`;
+  return new Date(timestamp).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
 
 function Avatar({ initials, color }: { initials: string; color: string }) {
   return <div className="avatar" style={{ background: color }}>{initials}</div>;
@@ -74,7 +92,7 @@ function App() {
         if (active && data?.posts) setPosts(data.posts.map((p: any, i: number) => ({
           id: p.id, name: p.display_name, username: p.username, country: p.country,
           initials: p.display_name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join("").toUpperCase(),
-          color: avatarColors[i % avatarColors.length], time: new Date(p.created_at).toLocaleString(), body: p.body, replies: Number(p.reply_count || 0)
+          color: avatarColors[i % avatarColors.length], time: relativeTime(p.created_at), createdAt: p.created_at, body: p.body, replies: Number(p.reply_count || 0)
         })));
       })
       .catch(() => {})
@@ -105,7 +123,7 @@ function App() {
       const response = await fetch(`${""}/api/posts`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not publish your post.");
-      setPosts(current => [{ id: data.id, name: user.display_name, username: user.username, country: user.country, initials: user.display_name.split(/\s+/).slice(0,2).map(v => v[0]).join("").toUpperCase(), color: avatarColors[0], time: "now", body, replies: 0 }, ...current]);
+      setPosts(current => [{ id: data.id, name: user.display_name, username: user.username, country: user.country, initials: user.display_name.split(/\s+/).slice(0,2).map(v => v[0]).join("").toUpperCase(), color: avatarColors[0], time: "just now", createdAt: new Date().toISOString(), body, replies: 0 }, ...current]);
       setDraft(""); setComposerOpen(false); setActivePage("home"); setScope("For you"); flash("Your thought is out there.");
     } catch (error) { flash(error instanceof Error ? error.message : "Could not publish your post."); }
   }
@@ -163,7 +181,7 @@ function App() {
           {visiblePosts.map(post => <article className="post" key={post.id}>
             <Avatar initials={post.initials} color={post.color} />
             <div className="post-content">
-              <div className="post-meta"><strong>{post.name}</strong><span>@{post.username}</span><i>·</i><time>{post.time}</time><button className="more-button" aria-label="More post options" onClick={() => flash("More post options will be available soon.")}><MoreHorizontal size={19} /></button></div>
+              <div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time><button className="more-button" aria-label="More post options" onClick={() => flash("More post options will be available soon.")}><MoreHorizontal size={19} /></button></div>
               <p className="post-body">{post.body}</p>
               {post.image && <img className="post-image" src={post.image} alt="Post attachment" />}
               <div className="post-actions"><button onClick={() => { if (requireAccount()) setReplyTo(post); }}><MessageCircle size={18} /><span>{post.replies}</span></button><button onClick={() => flash("Sharing will be available soon.")}><Send size={17} /><span>Share</span></button></div>
@@ -173,11 +191,11 @@ function App() {
         </section>
       </>}
 
-      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>{post.name}</strong><span>@{post.username}</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => { if (requireAccount()) setReplyTo(post); }}><MessageCircle size={18} /><span>{post.replies}</span></button></div></div></article>)}</div></section>}
+      {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{post.name}</strong><span>@{post.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => { if (requireAccount()) setReplyTo(post); }}><MessageCircle size={18} /><span>{post.replies}</span></button></div></div></article>)}</div></section>}
       {activePage === "account" && <section className="account-settings"><div className="timeline-header"><h1>Account settings</h1><button onClick={() => user ? setActivePage("profile") : setActivePage("home")}>Back</button></div><div className="settings-group"><h2>Appearance</h2><p>Choose how Poto looks on this device.</p><div className="theme-options"><button className={theme === "light" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("light")}><span className="theme-preview light-preview" />Light</button><button className={theme === "dark" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("dark")}><span className="theme-preview dark-preview" />Dark</button></div></div><p className="settings-note">Your appearance preference is saved on this device.</p></section>}
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
-      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")}>Settings</button><button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>You</strong><span>@you</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
+      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")}>Settings</button><button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><div className="post-author"><strong>{user.display_name}</strong><span>@{user.username}</span></div><time>{post.createdAt ? relativeTime(post.createdAt) : post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
     </main>
 
     <aside className="right-rail">
