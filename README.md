@@ -36,11 +36,11 @@ The React + TypeScript + Vite frontend is still a local preview with sample post
 
 1. Create a D1 database named `poto`.
 2. Create an R2 bucket named `poto-media`.
-3. Replace `YOUR-POTO-DOMAIN` in `wrangler.toml` with the exact frontend origin (scheme included, no trailing slash).
-4. Replace `REPLACE_WITH_D1_DATABASE_ID` with the database ID returned by Cloudflare.
-5. Apply the schema with `npx wrangler d1 migrations apply poto --remote`.
-6. Deploy with `npx wrangler deploy`.
-7. Configure the frontend to call the deployed Worker API and send credentials with requests.
+3. Set `APP_ORIGIN` in `worker/wrangler.toml` to the exact frontend origin (scheme included, no trailing slash).\n4. Configure the Cloudflare Pages environment variable `VITE_API_URL` to the deployed API Worker origin. Use a custom API hostname under the same site as the frontend where possible so secure session cookies work reliably.
+5. Replace `REPLACE_WITH_D1_DATABASE_ID` with the database ID returned by Cloudflare.
+6. Apply the schema with `npx wrangler d1 migrations apply poto --remote`.
+7. Deploy with `npx wrangler deploy`.
+8. Configure the frontend to call the deployed Worker API and send credentials with requests.
 
 The daily cleanup cron is configured for 00:17 UTC. The inactivity clock resets only when a member publishes a post or reply. Login, reading and profile edits do not reset it.
 
