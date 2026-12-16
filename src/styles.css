@@ -90,3 +90,10 @@
 :root[data-theme="dark"] .auth-submit,:root[data-theme="dark"] .publish-button{color:#fff}
 :root[data-theme="dark"] .auth-close,:root[data-theme="dark"] .auth-read{color:var(--muted)}
 :root[data-theme="dark"] .profile-header-actions button,:root[data-theme="dark"] .theme-option{background:#202024;color:var(--ink);border-color:var(--line)}
+
+/* Accessible password visibility control */
+.password-field{position:relative;display:flex;align-items:center;width:100%}
+.password-field input{width:100%;padding-right:48px!important}
+.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.password-toggle:hover{background:var(--line);color:var(--ink)}
+.password-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
