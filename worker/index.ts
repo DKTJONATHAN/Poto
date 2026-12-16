@@ -120,7 +120,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   if (path === "/api/auth/register" && request.method === "POST") {
-    if (!await rateLimit(env, `register:${ip}`, 10, 3600)) return fail("Too many registration attempts from this network. Please try again later.", 429);
+    try {
+      if (!await rateLimit(env, `register:${ip}`, 10, 3600)) return fail("Too many registration attempts from this network. Please try again later.", 429);
+    } catch (error) {
+      console.error("Poto registration rate-limit check failed:", error instanceof Error ? error.message : String(error));
+      return fail("Registration service could not verify the request. Please try again shortly.", 503);
+    }
     const data = await bodyJson(request);
     if (!data || !validText(data.username, 24) || !/^[a-zA-Z0-9_]{3,24}$/.test(data.username.trim()) ||
         !validText(data.email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()) ||
@@ -128,7 +133,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
         typeof data.password !== "string" || data.password.length < 8 || data.password.length > 128) {
       return fail("Check your details. Passwords must be 8–128 characters.");
     }
-    const userId = id(), salt = randomHex(16), passwordHash = await hashPassword(data.password, salt);
+    const userId = id(), salt = randomHex(16);
+    let passwordHash: string;
+    try {
+      passwordHash = await hashPassword(data.password, salt);
+    } catch (error) {
+      console.error("Poto password hashing failed:", error instanceof Error ? error.message : String(error));
+      return fail("Password processing failed. Please try again.", 503);
+    }
     try {
       await env.DB.prepare("INSERT INTO users(id,username,email,display_name,country,password_hash,password_salt) VALUES(?,?,?,?,?,?,?)")
         .bind(userId, data.username.trim(), data.email.trim().toLowerCase(), data.displayName.trim(), data.country.trim(), passwordHash, salt).run();
