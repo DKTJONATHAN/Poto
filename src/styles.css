@@ -106,3 +106,35 @@
 .post-meta>time{margin-left:auto;padding-top:2px;white-space:nowrap;font-size:11px;color:var(--muted)}
 .post-meta .more-button{flex:0 0 auto;margin-top:-4px}
 @media(max-width:700px){.post-meta{min-height:38px}.post-author strong{font-size:14px!important}.post-author span{font-size:11px}.post-meta>time{font-size:10px}}
+
+
+/* Visible account settings shortcut and public reply reader */
+.account-settings-shortcut{display:flex;align-items:center;justify-content:center;gap:9px;margin:12px 5px 0;padding:11px 14px;border:1px solid var(--line);border-radius:24px;background:var(--surface,#fff);color:var(--ink);font-size:13px;font-weight:700}
+.account-settings-shortcut:hover,.profile-header-actions button:hover{border-color:var(--accent);color:var(--accent)}
+.profile-header-actions button{display:flex;align-items:center;gap:6px}
+.replies-modal{max-height:min(85vh,760px);display:flex;flex-direction:column;overflow:hidden}
+.replies-list{min-height:90px;max-height:42vh;overflow-y:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.reply-item{padding:12px 2px;border-bottom:1px solid var(--line)}
+.reply-item:last-child{border-bottom:0}
+.reply-item-heading{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.reply-item-heading strong{font-size:13px;color:var(--ink)}
+.reply-item-heading span,.reply-item-heading time{font-size:11px;color:var(--muted)}
+.reply-item-heading time{margin-left:auto}
+.reply-item>p{font-size:13px;line-height:1.5;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.replies-empty{padding:22px 8px;text-align:center;font-size:13px;color:var(--muted)}
+.reply-compose{padding-top:12px}
+.reply-compose textarea{width:100%;min-height:72px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:14px;outline:none}
+.reply-compose textarea:focus{border-color:var(--accent)}
+:root[data-theme="dark"] .account-settings-shortcut{background:#202024;color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .reply-compose textarea{background:#17171b;color:var(--ink);border-color:#414149}
+@media(max-width:700px){
+  .account-settings .timeline-header{display:flex;position:static}
+  .account-settings .timeline-header h1{font-size:18px}
+  .account-settings .timeline-header>button{display:block;width:auto;padding:0 10px}
+  .replies-modal{max-height:88vh}
+  .replies-list{max-height:38vh}
+}
+@media(min-width:701px) and (max-width:900px){
+  .account-settings-shortcut{width:50px;height:50px;padding:0;align-self:center}
+  .account-settings-shortcut span{display:none}
+}
