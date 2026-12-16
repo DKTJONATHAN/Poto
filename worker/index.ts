@@ -155,7 +155,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const before = url.searchParams.get("before");
     const beforeId = url.searchParams.get("beforeId");
     const hasCursor = Boolean(before && beforeId);
-    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,u.username,u.display_name,u.country
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
       FROM posts p JOIN users u ON u.id=p.user_id
       ${hasCursor ? "WHERE p.created_at < ? OR (p.created_at = ? AND p.id < ?)" : ""}
       ORDER BY p.created_at DESC,p.id DESC LIMIT ?`).bind(...(hasCursor ? [before, before, beforeId, limit] : [limit])).all();
@@ -211,7 +211,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!await rateLimit(env, `search:${user?.id ?? ip}`, 30, 60)) return fail("Search is moving too quickly. Try again shortly.", 429);
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
     if (!q) return json({ posts: [] });
-    const rows = await env.DB.prepare("SELECT p.id,p.body,p.created_at,u.username,u.display_name,u.country FROM posts p JOIN users u ON u.id=p.user_id WHERE p.body LIKE ? ORDER BY p.created_at DESC LIMIT 20")
+    const rows = await env.DB.prepare("SELECT p.id,p.body,p.created_at,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count FROM posts p JOIN users u ON u.id=p.user_id WHERE p.body LIKE ? ORDER BY p.created_at DESC LIMIT 20")
       .bind(`%${q.replace(/[%_\\]/g, "\\$&")}%`).all();
     return json({ posts: rows.results });
   }
