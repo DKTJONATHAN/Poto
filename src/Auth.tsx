@@ -3,7 +3,20 @@ import { ArrowLeft, X, LoaderCircle } from "lucide-react";
 export type PotoUser={id:string;username:string;email:string;display_name:string;country:string;bio:string;created_at:string};
 const API=(import.meta.env.VITE_API_URL||"").replace(/\/$/,"");
 const countries=["Kenya","Uganda","Tanzania","Rwanda","Burundi","South Sudan","Ethiopia","Somalia","Nigeria","Ghana","South Africa","Other"];
-async function request(path:string,body:unknown,method="POST"){const r=await fetch(API+path,{method,credentials:"include",headers:{"content-type":"application/json"},...(method==="GET"?{}:{body:JSON.stringify(body)})});const d=await r.json().catch(()=>({error:"Unexpected server response."}));if(!r.ok)throw new Error(d.error||"Request failed.");return d;}
+async function request(path:string,body:unknown,method="POST"){
+ if(!API) throw new Error("Poto account service is not configured. The API Worker URL must be set in Cloudflare Pages as VITE_API_URL.");
+ let r:Response;
+ try { r=await fetch(API+path,{method,credentials:"include",headers:{"content-type":"application/json"},...(method==="GET"?{}:{body:JSON.stringify(body)})}); }
+ catch { throw new Error("Could not reach Poto's account service. Check the API Worker URL and deployment."); }
+ const type=r.headers.get("content-type")||"";
+ if(!type.includes("application/json")) {
+   if(r.status===404) throw new Error("Poto's API returned 404. Check that VITE_API_URL points to the deployed poto-api Worker, not the website.");
+   throw new Error(`Poto's API returned an unexpected response (HTTP ${r.status}). Check the Worker deployment and API URL.`);
+ }
+ const d=await r.json().catch(()=>({error:"Poto's API returned invalid JSON."}));
+ if(!r.ok)throw new Error(d.error||`Request failed (HTTP ${r.status}).`);
+ return d;
+}
 export function AuthPage({onClose,onSuccess}:{onClose:()=>void;onSuccess:(u:PotoUser)=>void}){
  const [mode,setMode]=useState<"login"|"register">("login"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("You can read Poto without an account. Sign in only when you want to post or reply."),[f,setF]=useState({identifier:"",password:"",username:"",email:"",displayName:"",country:"Kenya"});
  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{if(mode==="register"){await request("/api/auth/register",{username:f.username,email:f.email,displayName:f.displayName,country:f.country,password:f.password});setMode("login");setF(x=>({...x,identifier:x.email}));setNotice("Account created. Sign in to start posting.");}else{await request("/api/auth/login",{identifier:f.identifier,password:f.password});const d=await request("/api/me",{},"GET");onSuccess(d.user);}}catch(e){setError(e instanceof Error?e.message:"Unable to continue.");}finally{setBusy(false);}}
