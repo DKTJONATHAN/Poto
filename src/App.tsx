@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";\nimport { AuthPage, EditProfileModal, type PotoUser } from "./Auth";
+import { useEffect, useMemo, useState } from "react";
+import { AuthPage, EditProfileModal, type PotoUser } from "./Auth";
 import {
   Home, Search, Bell, Mail, UserRound, MoreHorizontal,
   MapPin, MessageCircle, Plus, X, Send, Globe2
@@ -6,7 +7,7 @@ import {
 
 type Scope = "For you" | "Near You" | "World";
 type Post = {
-  id: number; name: string; username: string; country: string;
+  id: string | number; name: string; username: string; country: string;
   initials: string; color: string; time: string; body: string;
   replies: number; image?: string;
 };
