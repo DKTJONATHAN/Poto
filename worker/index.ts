@@ -108,11 +108,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/health" && request.method === "GET") {
     try {
       await env.DB.prepare("SELECT 1 AS connected").first();
-      return json({ ok: true, service: "poto-api", database: "connected" });
+      await env.DB.prepare("SELECT bucket_key,window_start,hits FROM ip_rate_limits LIMIT 0").all();
+      await env.DB.prepare("SELECT id,username,email,display_name,country,password_hash,password_salt,bio,status FROM users LIMIT 0").all();
+      return json({ ok: true, service: "poto-api", database: "connected", registration_ready: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error("Poto health database check failed:", message);
-      return json({ ok: false, service: "poto-api", database: "unavailable" }, 503);
+      console.error("Poto health schema check failed:", message);
+      return json({ ok: false, service: "poto-api", database: "connected", registration_ready: false }, 503);
     }
   }
 
