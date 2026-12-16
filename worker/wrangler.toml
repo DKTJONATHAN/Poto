@@ -4,17 +4,17 @@ compatibility_date = "2026-12-16"
 workers_dev = true
 
 [vars]
-APP_ORIGIN = "https://YOUR-POTO-DOMAIN"
+APP_ORIGIN = "https://potoapp.pages.dev"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "poto"
+database_name = "potoapp"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 migrations_dir = "../migrations"
 
 [[r2_buckets]]
 binding = "MEDIA"
-bucket_name = "poto-media"
+bucket_name = "potoapp"
 
 [triggers]
 crons = ["17 0 * * *"]
