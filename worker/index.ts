@@ -198,7 +198,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const exists = await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(replyMatch[1]).first();
     if (!exists) return fail("Post not found.", 404);
     const allowed = await enforceUserAction(env, user!.id, "reply");
-    if (!allowed.ok) return fail(allowed.message, 429, { retryAfter: allowed.retryAfter });
+    if (!allowed.ok) return fail(allowed.message ?? "Action temporarily unavailable.", 429, { retryAfter: allowed.retryAfter });
     const replyId = id();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO replies(id,post_id,user_id,body) VALUES(?,?,?,?)").bind(replyId, replyMatch[1], user!.id, data.body.trim()),
