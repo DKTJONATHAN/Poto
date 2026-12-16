@@ -175,7 +175,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A post must contain 1–500 characters.");
     const allowed = await enforceUserAction(env, user!.id, "post");
-    if (!allowed.ok) return fail(allowed.message, 429, { retryAfter: allowed.retryAfter });
+    if (!allowed.ok) return fail(allowed.message ?? "Action temporarily unavailable.", 429, { retryAfter: allowed.retryAfter });
     const postId = id();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO posts(id,user_id,body) VALUES(?,?,?)").bind(postId, user!.id, data.body.trim()),
