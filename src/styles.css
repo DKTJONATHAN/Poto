@@ -207,3 +207,19 @@
 @media(max-width:700px){.profile-page .timeline-header{display:flex;position:static;padding:13px 15px}.profile-page .profile-cover{height:126px}.profile-page .profile-info{padding-left:17px;padding-right:17px}.profile-page .profile-info>.avatar{width:78px;height:78px;margin-top:-39px}.profile-page .profile-info h2{font-size:20px}.profile-page .profile-tabs{padding-left:18px}}
 :root[data-theme="dark"] .profile-page .profile-cover{background:linear-gradient(120deg,#492d34,#34303d 60%,#292a36)}
 :root[data-theme="dark"] .profile-page .profile-info>.avatar{border-color:#202024}
+
+
+/* Official-style verified account badge */
+.verified-badge {
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  color: #1d9bf0;
+  vertical-align: -3px;
+  margin-left: 4px;
+}
+.profile-info h2 .verified-badge { width: 21px; height: 21px; flex-basis: 21px; vertical-align: -3px; margin-left: 6px; }
+.post-author { display: flex; align-items: center; flex-wrap: wrap; gap: 0 3px; }
+.post-author .verified-badge { margin-left: 0; }
+.reply-item-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
