@@ -22,7 +22,6 @@ CREATE TABLE IF NOT EXISTS posts (
 );
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_user_created ON posts(user_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_posts_user_country ON users(country, last_post_at DESC);
 
 CREATE TABLE IF NOT EXISTS replies (
   id TEXT PRIMARY KEY,
