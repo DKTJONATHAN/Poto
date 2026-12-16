@@ -63,7 +63,8 @@ function App() {
   const [search, setSearch] = useState("");
   const [replyTo, setReplyTo] = useState<Post | null>(null);
   const [replyText, setReplyText] = useState("");
-  const [notice, setNotice] = useState("");\n  const requireAccount = () => { if (!user) { setAuthOpen(true); return false; } return true; };
+  const [notice, setNotice] = useState("");
+  const requireAccount = () => { if (!user) { setAuthOpen(true); return false; } return true; };
 
   const visiblePosts = useMemo(() => {
     let result = [...posts];
@@ -80,14 +81,16 @@ function App() {
     setNotice(message);
     window.setTimeout(() => setNotice(""), 2400);
   }
-  function publish() {\n    if (!requireAccount()) return;
+  function publish() {
+    if (!requireAccount()) return;
     const body = draft.trim();
     if (!body) return;
     setPosts(current => [{ id: Date.now(), name: "You", username: "you", country: "Kenya", initials: "Y", color: avatarColors[0], time: "now", body, replies: 0 }, ...current]);
     setDraft(""); setComposerOpen(false); setActivePage("home"); setScope("For you");
     flash("Your thought is out there.");
   }
-  function sendReply() {\n    if (!requireAccount()) return;
+  function sendReply() {
+    if (!requireAccount()) return;
     if (!replyText.trim() || !replyTo) return;
     setPosts(current => current.map(p => p.id === replyTo.id ? { ...p, replies: p.replies + 1 } : p));
     setReplyText(""); setReplyTo(null); flash("Reply added.");
@@ -167,7 +170,7 @@ function App() {
 
     {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}
     {editOpen && user && <EditProfileModal user={user} onClose={() => setEditOpen(false)} onSaved={u => { setUser(u); setEditOpen(false); flash("Profile updated."); }} />}
-    {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}\n    {editOpen && user && <EditProfileModal user={user} onClose={() => setEditOpen(false)} onSaved={u => { setUser(u); setEditOpen(false); flash("Profile updated."); }} />}\n    {composerOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setComposerOpen(false); }}><section className="composer-modal"><div className="modal-head"><strong>Write a post</strong><button onClick={() => setComposerOpen(false)} aria-label="Close"><X /></button></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} placeholder="What is happening?" autoFocus /></div><div className="composer-foot"><span>{draft.length}/500</span><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Post</button></div></section></div>}
+    {composerOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setComposerOpen(false); }}><section className="composer-modal"><div className="modal-head"><strong>Write a post</strong><button onClick={() => setComposerOpen(false)} aria-label="Close"><X /></button></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} placeholder="What is happening?" autoFocus /></div><div className="composer-foot"><span>{draft.length}/500</span><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Post</button></div></section></div>}
     {replyTo && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setReplyTo(null); }}><section className="composer-modal"><div className="modal-head"><strong>Reply</strong><button onClick={() => setReplyTo(null)} aria-label="Close"><X /></button></div><div className="reply-context"><strong>{replyTo.name}</strong><p>{replyTo.body}</p></div><div className="composer-body"><Avatar initials="Y" color={avatarColors[0]} /><textarea value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={500} placeholder="Post your reply" autoFocus /></div><div className="composer-foot"><span>{replyText.length}/500</span><button className="publish-button" disabled={!replyText.trim()} onClick={sendReply}>Reply</button></div></section></div>}
     {notice && <div className="toast">{notice}</div>}
     <button className="mobile-fab" onClick={() => { if (requireAccount()) setComposerOpen(true); }} aria-label="Compose post"><Plus /></button>
