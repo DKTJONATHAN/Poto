@@ -51,7 +51,7 @@ function App() {
   const [user, setUser] = useState<PotoUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  useEffect(() => { fetch(`${import.meta.env.VITE_API_URL || ""}/api/me`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { if (d?.user) setUser(d.user); }).catch(() => {}); }, []);
+  useEffect(() => { fetch(`${""}/api/me`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { if (d?.user) setUser(d.user); }).catch(() => {}); }, []);
   const [scope, setScope] = useState<Scope>("For you");
   const [posts, setPosts] = useState(initialPosts);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -68,7 +68,7 @@ function App() {
 
   useEffect(() => {
     let active = true;
-    fetch(`${import.meta.env.VITE_API_URL || ""}/api/posts?limit=30`, { credentials: "include" })
+    fetch(`${""}/api/posts?limit=30`, { credentials: "include" })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
         if (active && data?.posts) setPosts(data.posts.map((p: any, i: number) => ({
@@ -102,7 +102,7 @@ function App() {
     const body = draft.trim();
     if (!body || !user) return;
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/posts`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) });
+      const response = await fetch(`${""}/api/posts`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not publish your post.");
       setPosts(current => [{ id: data.id, name: user.display_name, username: user.username, country: user.country, initials: user.display_name.split(/\s+/).slice(0,2).map(v => v[0]).join("").toUpperCase(), color: avatarColors[0], time: "now", body, replies: 0 }, ...current]);
@@ -113,7 +113,7 @@ function App() {
     if (!requireAccount()) return;
     if (!replyText.trim() || !replyTo) return;
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/posts/${replyTo.id}/replies`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: replyText.trim() }) });
+      const response = await fetch(`${""}/api/posts/${replyTo.id}/replies`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: replyText.trim() }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not publish your reply.");
       setPosts(current => current.map(post => post.id === replyTo.id ? { ...post, replies: post.replies + 1 } : post));
