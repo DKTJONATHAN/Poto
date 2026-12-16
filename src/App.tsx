@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AuthPage, EditProfileModal, type PotoUser } from "./Auth";
 import {
-  Home, Search, Bell, Mail, UserRound, MoreHorizontal, Settings, Lock, Unlock, ShieldCheck,
-  MapPin, MessageCircle, Plus, X, Send, Globe2, ExternalLink, Cookie, Info, LifeBuoy
+  Home, Search, Bell, Mail, UserRound, MoreHorizontal, Settings, Lock, Unlock,
+  MapPin, MessageCircle, Plus, X, Send, Globe2, ExternalLink, Cookie, LifeBuoy
 } from "lucide-react";
 
 type Scope = "For you" | "Near You" | "World";
