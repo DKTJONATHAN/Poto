@@ -99,6 +99,11 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
   return { ok: true };
 }
 
+async function hasCommentsLockedColumn(env: Env) {
+  const columns = await env.DB.prepare("PRAGMA table_info(posts)").all<{name:string}>();
+  return columns.results.some(column => column.name === "comments_locked");
+}
+
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/$/, "") || "/";
@@ -143,7 +148,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
     try {
       await env.DB.prepare("INSERT INTO users(id,username,email,display_name,country,password_hash,password_salt) VALUES(?,?,?,?,?,?,?)")
-        .bind(userId, data.username.trim(), data.email.trim().toLowerCase(), data.displayName.trim(), data.country.trim(), passwordHash, salt).run();
+        .bind(userId, data.username.trim().toLowerCase(), data.email.trim().toLowerCase(), data.displayName.trim(), data.country.trim(), passwordHash, salt).run();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error("Poto registration database error:", message);
@@ -185,7 +190,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const before = url.searchParams.get("before");
     const beforeId = url.searchParams.get("beforeId");
     const hasCursor = Boolean(before && beforeId);
-    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,p.comments_locked,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
+    const lockColumn = await hasCommentsLockedColumn(env) ? "p.comments_locked" : "0";
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.media_key,p.created_at,${lockColumn} AS comments_locked,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
       FROM posts p JOIN users u ON u.id=p.user_id
       ${hasCursor ? "WHERE p.created_at < ? OR (p.created_at = ? AND p.id < ?)" : ""}
       ORDER BY p.created_at DESC,p.id DESC LIMIT ?`).bind(...(hasCursor ? [before, before, beforeId, limit] : [limit])).all();
@@ -196,18 +202,20 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!user) return fail("Sign in required.",401);
     const data=await bodyJson(request);
     if (!data || !validText(data.displayName,60) || !validText(data.username,24) || !/^[a-zA-Z0-9_]{3,24}$/.test(String(data.username).trim()) || !validText(data.country,80) || typeof data.bio!=="string" || data.bio.length>160) return fail("Check your profile details. Bio can be up to 160 characters.");
-    try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim(),String(data.country).trim(),data.bio.trim(),user!.id).run(); } catch { return fail("That username is already in use.",409); }
+    try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim().toLowerCase(),String(data.country).trim(),data.bio.trim(),user!.id).run(); } catch { return fail("That username is already in use.",409); }
     return json({user:await currentUser(request,env)});
   }
 
   const postMatch = path.match(/^\/api\/posts\/([a-f0-9-]+)$/i);
   if (postMatch && request.method === "GET") {
-    const post = await env.DB.prepare(`SELECT p.id,p.body,p.created_at,p.comments_locked,u.username,u.display_name,u.country,
+    const lockColumn = await hasCommentsLockedColumn(env) ? "p.comments_locked" : "0";
+    const post = await env.DB.prepare(`SELECT p.id,p.body,p.created_at,${lockColumn} AS comments_locked,u.username,u.display_name,u.country,
       (SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
       FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=?`).bind(postMatch[1]).first();
     return post ? json({ post }) : fail("Post not found.", 404);
   }
   if (postMatch && request.method === "PATCH") {
+    if (!await hasCommentsLockedColumn(env)) return fail("Comment controls need the latest Poto database migration.", 503);
     const data = await bodyJson(request);
     if (!data || typeof data.commentsLocked !== "boolean") return fail("Choose whether comments should be locked.");
     const post = await env.DB.prepare("SELECT id,user_id FROM posts WHERE id=?").bind(postMatch[1]).first<{id:string;user_id:string}>();
@@ -242,7 +250,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!user) return fail("Sign in required.", 401);
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A reply must contain 1–500 characters.");
-    const exists = await env.DB.prepare("SELECT id,comments_locked FROM posts WHERE id=?").bind(replyMatch[1]).first<{id:string;comments_locked:number}>();
+    const lockColumn = await hasCommentsLockedColumn(env) ? "comments_locked" : "0";
+    const exists = await env.DB.prepare(`SELECT id,${lockColumn} AS comments_locked FROM posts WHERE id=?`).bind(replyMatch[1]).first<{id:string;comments_locked:number}>();
     if (!exists) return fail("Post not found.", 404);
     if (exists.comments_locked) return fail("The author has locked replies on this post.", 403, { comments_locked: true });
     const allowed = await enforceUserAction(env, user!.id, "reply");
@@ -258,10 +267,19 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/search" && request.method === "GET") {
     if (!await rateLimit(env, `search:${user?.id ?? ip}`, 30, 60)) return fail("Search is moving too quickly. Try again shortly.", 429);
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
-    if (!q) return json({ posts: [] });
-    const rows = await env.DB.prepare("SELECT p.id,p.body,p.created_at,p.comments_locked,u.username,u.display_name,u.country,(SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count FROM posts p JOIN users u ON u.id=p.user_id WHERE p.body LIKE ? ORDER BY p.created_at DESC LIMIT 20")
-      .bind(`%${q.replace(/[%_\\]/g, "\\$&")}%`).all();
-    return json({ posts: rows.results });
+    if (!q) return json({ accounts: [], posts: [] });
+    const handleQuery = q.replace(/^@/, "").toLowerCase();
+    const accounts = await env.DB.prepare(`SELECT id,username,display_name,country FROM users
+      WHERE username LIKE ? COLLATE NOCASE OR display_name LIKE ? COLLATE NOCASE
+      ORDER BY CASE WHEN username = ? COLLATE NOCASE THEN 0 WHEN username LIKE ? COLLATE NOCASE THEN 1 ELSE 2 END, username COLLATE NOCASE
+      LIMIT 20`).bind(`%${handleQuery}%`, `%${q}%`, handleQuery, `${handleQuery}%`).all();
+    const lockColumn = await hasCommentsLockedColumn(env) ? "p.comments_locked" : "0";
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.created_at,${lockColumn} AS comments_locked,u.username,u.display_name,u.country,
+      (SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
+      FROM posts p JOIN users u ON u.id=p.user_id
+      WHERE p.body LIKE ? COLLATE NOCASE ORDER BY p.created_at DESC LIMIT 100`)
+      .bind(`%${q}%`).all();
+    return json({ accounts: accounts.results, posts: rows.results });
   }
   return fail("Not found.", 404);
 }
