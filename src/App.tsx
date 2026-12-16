@@ -52,7 +52,7 @@ const initialPosts: Post[] = [
 ];
 
 const scopes: Scope[] = ["For you", "Near You", "World"];
-const colors = ["#d9e8dc", "#f0dfce", "#e7def1", "#dce5f2", "#f1e4cf", "#d8e9e9"];
+const colors = ["#ffe1dd", "#f0e9e2", "#e8e6e2", "#f5d4d0", "#e5e2dc", "#f7e7e4"];
 
 function Avatar({ post, size = "normal" }: { post: Pick<Post, "initials" | "color">; size?: "normal" | "large" }) {
   return <div className={`avatar ${size}`} style={{ background: post.color }}>{post.initials}</div>;
@@ -108,7 +108,7 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="left-rail">
-        <button className="wordmark" onClick={() => { setActivePage("home"); setScope("For you"); }}>poto<span>.</span></button>
+        <button className="wordmark" onClick={() => { setActivePage("home"); setScope("For you"); }} aria-label="Poto home"><img src="/logo.jpg" alt="" className="brand-mark" /><span className="brand-name">poto</span></button>
         <nav className="primary-nav" aria-label="Main navigation">
           <button className={activePage === "home" ? "nav-item active" : "nav-item"} onClick={() => setActivePage("home")}><Home size={21} /> <span>Home</span></button>
           <button className={activePage === "search" ? "nav-item active" : "nav-item"} onClick={() => setActivePage("search")}><Search size={21} /> <span>Search</span></button>
@@ -121,7 +121,7 @@ function App() {
 
       <main className="main-column">
         <header className="topbar">
-          <div className="mobile-brand">poto<span>.</span></div>
+          <button className="mobile-brand" onClick={() => { setActivePage("home"); setScope("For you"); }} aria-label="Poto home"><img src="/logo.jpg" alt="" className="brand-mark" /><span className="brand-name">poto</span></button>
           <div className="topbar-location"><span className="online-dot" /> Kenya <ChevronDown size={14} /></div>
           <div className="topbar-spacer" />
           <button className="text-avatar" onClick={() => setActivePage("profile")}>Y</button>
