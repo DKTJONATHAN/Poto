@@ -230,3 +230,8 @@
 .search-account > div:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .search-account strong { display: flex; align-items: center; font-weight: 700; }
 .search-account span, .search-account small { color: var(--muted, #777); font-size: 13px; }
+
+/* Owner-only post deletion control */
+.delete-post-button{color:#c44747!important}
+.delete-post-button:hover{background:#fff0f0!important;color:#a52828!important}
+:root[data-theme="dark"] .delete-post-button:hover{background:#3a2225!important;color:#ff8c8c!important}
