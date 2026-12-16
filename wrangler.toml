@@ -1,21 +1,3 @@
-name = "poto-api"
-main = "worker/index.ts"
+name = "poto"
 compatibility_date = "2026-12-16"
-workers_dev = true
 pages_build_output_dir = "./dist"
-
-[vars]
-APP_ORIGIN = "https://YOUR-POTO-DOMAIN"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "poto"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
-migrations_dir = "migrations"
-
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "poto-media"
-
-[triggers]
-crons = ["17 0 * * *"]
