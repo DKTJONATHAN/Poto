@@ -65,7 +65,7 @@ async function currentUser(request: Request, env: Env) {
   const token = cookie(request, "poto_session");
   if (!token) return null;
   const tokenHash = await hashToken(decodeURIComponent(token));
-  return env.DB.prepare(`SELECT u.id,u.username,u.email,u.display_name,u.country,u.created_at
+  return env.DB.prepare(`SELECT u.id,u.username,u.email,u.display_name,u.country,u.bio,u.created_at
     FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'`).bind(tokenHash, now()).first<any>();
 }
@@ -102,7 +102,7 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/$/, "") || "/";
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": env.APP_ORIGIN, "access-control-allow-credentials": "true", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS", "access-control-allow-headers": "Content-Type", "vary": "Origin" } });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": env.APP_ORIGIN, "access-control-allow-credentials": "true", "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "Content-Type", "vary": "Origin" } });
   const origin = request.headers.get("Origin");
   if (origin && origin !== env.APP_ORIGIN) return fail("Origin not allowed.", 403);
   if (path === "/api/health" && request.method === "GET") return json({ ok: true, service: "poto-api" });
@@ -148,7 +148,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   const user = await currentUser(request, env);
   if (path === "/api/me" && request.method === "GET") return user ? json({ user }) : fail("Sign in required.", 401);
-  if (!user) return fail("Sign in required.", 401);
+  if (!user && request.method !== "GET") return fail("Sign in required.", 401);
 
   if (path === "/api/posts" && request.method === "GET") {
     const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit") ?? 20) || 20));
@@ -162,7 +162,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ posts: rows.results });
   }
 
-  if (path === "/api/posts" && request.method === "POST") {
+  if (path === "/api/me" && request.method === "PATCH") {\n    if (!user) return fail("Sign in required.",401);\n    const data=await bodyJson(request);\n    if (!data || !validText(data.displayName,60) || !validText(data.username,24) || !/^[a-zA-Z0-9_]{3,24}$/.test(String(data.username).trim()) || !validText(data.country,80) || typeof data.bio!=="string" || data.bio.length>160) return fail("Check your profile details. Bio can be up to 160 characters.");\n    try { await env.DB.prepare("UPDATE users SET display_name=?,username=?,country=?,bio=? WHERE id=?").bind(String(data.displayName).trim(),String(data.username).trim(),String(data.country).trim(),data.bio.trim(),user.id).run(); } catch { return fail("That username is already in use.",409); }\n    return json({user:await currentUser(request,env)});\n  }\n\n  if (path === "/api/posts" && request.method === "POST") {
     const data = await bodyJson(request);
     if (!data || !validText(data.body, 500)) return fail("A post must contain 1–500 characters.");
     const allowed = await enforceUserAction(env, user.id, "post");
@@ -198,7 +198,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === "/api/search" && request.method === "GET") {
-    if (!await rateLimit(env, `search:${user.id}`, 30, 60)) return fail("Search is moving too quickly. Try again shortly.", 429);
+    if (!await rateLimit(env, `search:${user?.id ?? ip}`, 30, 60)) return fail("Search is moving too quickly. Try again shortly.", 429);
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
     if (!q) return json({ posts: [] });
     const rows = await env.DB.prepare("SELECT p.id,p.body,p.created_at,u.username,u.display_name,u.country FROM posts p JOIN users u ON u.id=p.user_id WHERE p.body LIKE ? ORDER BY p.created_at DESC LIMIT 20")
