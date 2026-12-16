@@ -56,7 +56,10 @@ function App() {
   const [posts, setPosts] = useState(initialPosts);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const [activePage, setActivePage] = useState<"home" | "search" | "notifications" | "messages" | "profile">("home");
+  const [activePage, setActivePage] = useState<"home" | "search" | "notifications" | "messages" | "profile" | "account">("home");
+  const [theme, setTheme] = useState<"light" | "dark">(() => window.localStorage.getItem("poto-theme") === "dark" ? "dark" : "light");
+  useEffect(() => { document.documentElement.dataset.theme = theme; window.localStorage.setItem("poto-theme", theme); }, [theme]);
+  const openProfile = () => { if (!user) { setAuthOpen(true); return; } setActivePage("profile"); };
   const [search, setSearch] = useState("");
   const [replyTo, setReplyTo] = useState<Post | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -131,17 +134,17 @@ function App() {
     <aside className="left-rail">
       <button className="brand" onClick={() => setActivePage("home")} aria-label="Poto home"><img src="/logo.jpg" alt="Poto" /><span>poto</span></button>
       <nav className="primary-nav" aria-label="Main navigation">
-        {navItems.map(({ id, label, icon: Icon }) => <button key={id} className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => setActivePage(id)}><Icon size={25} strokeWidth={activePage === id ? 2.5 : 1.8} /><span>{label}</span></button>)}
+        {navItems.map(({ id, label, icon: Icon }) => <button key={id} className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => id === "profile" ? openProfile() : setActivePage(id)}><Icon size={25} strokeWidth={activePage === id ? 2.5 : 1.8} /><span>{label}</span></button>)}
       </nav>
       <button className="compose-button" onClick={() => { if (requireAccount()) setComposerOpen(true); }}>Post</button>
-      <button className="account-chip" onClick={() => setActivePage("profile")}><div className="mini-avatar">{user?.display_name?.[0] || "?"}</div><div><strong>{user?.display_name || "Guest"}</strong><span>@{user?.username || "guest"}</span></div><MoreHorizontal size={19} /></button>
+      <button className="account-chip" onClick={openProfile}><div className="mini-avatar">{user?.display_name?.[0] || "?"}</div><div><strong>{user?.display_name || "Guest"}</strong><span>@{user?.username || "guest"}</span></div><MoreHorizontal size={19} /></button>
     </aside>
 
     <main className="main-column">
       <header className="mobile-topbar">
-        <button className="mobile-avatar" onClick={() => setActivePage("profile")}>Y</button>
+        <button className="mobile-avatar" onClick={openProfile}>Y</button>
         <button className="mobile-brand" onClick={() => setActivePage("home")}><img src="/logo.jpg" alt="Poto" /></button>
-        <button className="mobile-more" onClick={() => flash("Account settings will be available soon.")}><MoreHorizontal /></button>
+        <button className="mobile-more" onClick={() => setActivePage("account")}><MoreHorizontal /></button>
       </header>
 
       {activePage === "home" && <>
@@ -171,9 +174,10 @@ function App() {
       </>}
 
       {activePage === "search" && <section className="page-section"><div className="timeline-header"><h1>Explore</h1></div><div className="search-box"><Search size={19} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Poto" autoFocus /></div><p className="section-label">LATEST CONVERSATIONS</p><div className="feed-list">{isLoading ? <FeedSkeleton /> : visiblePosts.map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>{post.name}</strong><span>@{post.username}</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p><div className="post-actions"><button onClick={() => { if (requireAccount()) setReplyTo(post); }}><MessageCircle size={18} /><span>{post.replies}</span></button></div></div></article>)}</div></section>}
+      {activePage === "account" && <section className="account-settings"><div className="timeline-header"><h1>Account settings</h1><button onClick={() => user ? setActivePage("profile") : setActivePage("home")}>Back</button></div><div className="settings-group"><h2>Appearance</h2><p>Choose how Poto looks on this device.</p><div className="theme-options"><button className={theme === "light" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("light")}><span className="theme-preview light-preview" />Light</button><button className={theme === "dark" ? "theme-option selected" : "theme-option"} onClick={() => setTheme("dark")}><span className="theme-preview dark-preview" />Dark</button></div></div><p className="settings-note">Your appearance preference is saved on this device.</p></section>}
       {activePage === "notifications" && <section className="empty-page"><Bell /><h1>Notifications</h1><p>When someone replies to your thoughts, you'll see it here.</p></section>}
       {activePage === "messages" && <section className="empty-page"><Mail /><h1>Messages</h1><p>Private messaging is coming later. For now, start a public conversation on the timeline.</p><button onClick={() => setActivePage("home")}>Back to Home</button></section>}
-      {activePage === "profile" && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1>{user && <button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button>}</div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>You</strong><span>@you</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
+      {activePage === "profile" && user && <section className="profile-page"><div className="timeline-header"><h1>Profile</h1><div className="profile-header-actions"><button onClick={() => setActivePage("account")}>Settings</button><button onClick={() => setEditOpen(true)} aria-label="Edit profile">Edit</button></div></div><div className="profile-cover"></div><div className="profile-info"><Avatar initials="Y" color={avatarColors[0]} /><h2>{user?.display_name || "Guest"}</h2><span>@{user?.username || "guest"}</span><p>{user?.bio || "Sign in to create your profile and join the conversation."}</p>{user && <small>{user.country}</small>}{!user && <small>Public profile preview</small>}</div><div className="profile-tabs">Posts</div><div className="feed-list">{posts.filter(p => user && p.username === user.username).map(post => <article className="post" key={post.id}><Avatar initials={post.initials} color={post.color} /><div className="post-content"><div className="post-meta"><strong>You</strong><span>@you</span><i>·</i><time>{post.time}</time></div><p className="post-body">{post.body}</p></div></article>)}</div></section>}
     </main>
 
     <aside className="right-rail">
@@ -188,7 +192,7 @@ function App() {
       <button className={activePage === "search" ? "mobile-nav-active" : ""} onClick={() => setActivePage("search")} aria-label="Explore"><Search /></button>
       <button className={activePage === "notifications" ? "mobile-nav-active" : ""} onClick={() => setActivePage("notifications")} aria-label="Notifications"><Bell /></button>
       <button className={activePage === "messages" ? "mobile-nav-active" : ""} onClick={() => setActivePage("messages")} aria-label="Messages"><Mail /></button>
-      <button className={activePage === "profile" ? "mobile-nav-active" : ""} onClick={() => setActivePage("profile")} aria-label="Profile"><UserRound /></button>
+      <button className={activePage === "profile" ? "mobile-nav-active" : ""} onClick={openProfile} aria-label="Profile"><UserRound /></button>
     </nav>
 
     {authOpen && <AuthPage onClose={() => setAuthOpen(false)} onSuccess={u => { setUser(u); setAuthOpen(false); flash("Signed in successfully."); }} />}
