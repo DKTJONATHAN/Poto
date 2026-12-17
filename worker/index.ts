@@ -104,7 +104,12 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
   return { ok: true };
 }
 
+async function hasNotificationsTable(env: Env) {
+  const row = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='notifications'").first<{name:string}>();
+  return Boolean(row);
+}
 async function notifyMentions(env: Env, text: string, actorId: string, postId: string, kind: "post" | "reply") {
+  if (!await hasNotificationsTable(env)) return;
   const handles = [...text.matchAll(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_]{3,24})\b/g)].map(match => match[2].toLowerCase());
   if (!handles.length) return;
   const unique = [...new Set(handles)];
@@ -220,6 +225,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   if (path === "/api/notifications" && request.method === "GET") {
     if (!user) return fail("Sign in required.",401);
+    if (!await hasNotificationsTable(env)) return json({notifications:[]});
     const rows = await env.DB.prepare(`SELECT n.id,n.kind,n.created_at,n.post_id,a.username AS actor_username,a.display_name AS actor_name
       FROM notifications n JOIN users a ON a.id=n.actor_id
       WHERE n.recipient_id=? ORDER BY n.created_at DESC LIMIT 50`).bind(user.id).all();
@@ -316,7 +322,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       env.DB.prepare("UPDATE user_daily_limits SET last_reply_at=? WHERE user_id=? AND day_key=?").bind(Math.floor(Date.now() / 1000), user!.id, dayKey())
     ]);
     const postOwner = await env.DB.prepare("SELECT user_id FROM posts WHERE id=?").bind(replyMatch[1]).first<{user_id:string}>();
-    if (postOwner && postOwner.user_id !== user!.id) {
+    if (postOwner && postOwner.user_id !== user!.id && await hasNotificationsTable(env)) {
       await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,post_id,kind,created_at) VALUES(?,?,?,?,?,?)")
         .bind(id(), postOwner.user_id, user!.id, replyMatch[1], "reply", now()).run();
     }
