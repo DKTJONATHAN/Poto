@@ -91,7 +91,7 @@ function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; window.localStorage.setItem("poto-theme", theme); }, [theme]);
   useEffect(() => {
     const paths: Record<string, string> = { home: "/", about: "/about", terms: "/terms", privacy: "/privacy", cookies: "/cookies", support: "/support", community: "/community" };
-    if (window.location.pathname.startsWith("/p/")) return;
+    if (window.location.pathname.startsWith("/p/") || activePage === "profile") return;
     const nextPath = paths[activePage] || "/";
     if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
     const titles: Record<string, string> = { home: "Poto — Just say it.", about: "About Poto — Just say it.", terms: "Terms of Service — Poto", privacy: "Privacy Policy — Poto", cookies: "Cookie Policy — Poto", support: "Support — Poto", community: "Community Guidelines — Poto" };
