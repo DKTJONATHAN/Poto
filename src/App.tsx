@@ -109,7 +109,7 @@ function App() {
   async function openUserProfile(username: string) {
     const handle = username.replace(/^@/, "").trim();
     if (!handle) return;
-    setProfileLoading(true); setActivePage("profile");
+    setProfileView(null); setReplyTo(null); setProfileLoading(true); setActivePage("profile");
     window.history.pushState({}, "", "/u/" + encodeURIComponent(handle));
     try {
       const response = await fetch("/api/profiles/" + encodeURIComponent(handle), { credentials: "include" });
