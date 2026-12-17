@@ -270,3 +270,18 @@
   .feed-list .post:first-child{padding-top:15px}
   .toast{bottom:calc(72px + env(safe-area-inset-bottom))}
 }
+
+/* Clickable public identity links and notification rows */
+.profile-link,.profile-handle-link{border:0;background:transparent;padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
+.profile-link:hover strong,.profile-handle-link:hover{text-decoration:underline;color:var(--accent)}
+.profile-handle-link{display:block;width:max-content;max-width:100%;font-size:11px!important;line-height:1.25;color:var(--muted)!important}
+.search-account[role="button"]{cursor:pointer;text-align:left;width:100%;background:transparent;color:inherit;font:inherit}
+.search-account[role="button"]:hover{background:var(--surface,#fafafa)}
+.notification-list{display:flex;flex-direction:column}
+.notification-item{display:flex;align-items:flex-start;gap:12px;width:100%;padding:16px 18px;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.notification-item:hover{background:var(--surface,#fafafa)}
+.notification-icon{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:50%;background:var(--soft);color:var(--accent)}
+.notification-item>span:last-child{display:flex;flex-direction:column;gap:5px;font-size:14px;line-height:1.45}
+.notification-item small{font-size:11px;color:var(--muted)}
+.notification-item em{font-size:12px;font-style:normal;font-weight:700;color:var(--accent)}
+:root[data-theme="dark"] .notification-item:hover,:root[data-theme="dark"] .search-account[role="button"]:hover{background:#222228}
