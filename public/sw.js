@@ -1,7 +1,7 @@
 const CACHE_PREFIX = "poto-pwa-";
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const SHELL_CACHE = CACHE_PREFIX + CACHE_VERSION;
-const APP_SHELL = ["/", "/site.webmanifest", "/logo.jpg", "/offline.html"];
+const APP_SHELL = ["/", "/site.webmanifest", "/logo.jpg", "/poto-icon-192.svg", "/poto-icon-512.svg", "/offline.html"];
 
 self.addEventListener("install", event => {
   event.waitUntil(
