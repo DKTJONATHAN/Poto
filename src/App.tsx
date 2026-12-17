@@ -103,7 +103,28 @@ function App() {
     document.querySelector('meta[property="og:title"]')?.setAttribute("content", titles[activePage] || titles.home);
     document.querySelector('meta[property="og:description"]')?.setAttribute("content", descriptions[activePage] || descriptions.home);
   }, [activePage]);
-  const openProfile = () => { if (!user) { setAuthOpen(true); return; } setActivePage("profile"); };
+  const [profileView, setProfileView] = useState<any>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  async function openUserProfile(username: string) {
+    const handle = username.replace(/^@/, "").trim();
+    if (!handle) return;
+    setProfileLoading(true); setActivePage("profile");
+    window.history.pushState({}, "", "/u/" + encodeURIComponent(handle));
+    try {
+      const response = await fetch("/api/profiles/" + encodeURIComponent(handle), { credentials: "include" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not load this profile.");
+      setProfileView({ profile: data.profile, posts: (data.posts || []).map((p: any, i: number) => ({ id:p.id,name:p.display_name,username:p.username,country:p.country,initials:(p.display_name || p.username).split(/\\s+/).slice(0,2).map((v:string)=>v[0]).join("").toUpperCase(),color:avatarColors[i % avatarColors.length],time:relativeTime(p.created_at),createdAt:p.created_at,body:p.body,replies:Number(p.reply_count || 0),commentsLocked:Boolean(p.comments_locked) })) });
+    } catch (error) { setProfileView({ error: error instanceof Error ? error.message : "Could not load this profile." }); }
+    finally { setProfileLoading(false); }
+  }
+  const openProfile = () => { if (!user) { setAuthOpen(true); return; } openUserProfile(user.username); };
+  useEffect(() => { const match = window.location.pathname.match(/^\\/u\\/([a-zA-Z0-9_]{3,24})\\/?$/); if (match) void openUserProfile(decodeURIComponent(match[1])); }, []);
+  useEffect(() => {
+    if (activePage !== "notifications" || !user) { if (!user) setNotifications([]); return; }
+    fetch("/api/notifications", { credentials: "include" }).then(async response => { const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error || "Could not load notifications."); return data; }).then(data => setNotifications(Array.isArray(data.notifications) ? data.notifications : [])).catch(error => flash(error instanceof Error ? error.message : "Could not load notifications."));
+  }, [activePage, user]);
   const [search, setSearch] = useState("");
   const [searchAccounts, setSearchAccounts] = useState<any[]>([]);
   const [searchPosts, setSearchPosts] = useState<Post[]>([]);
