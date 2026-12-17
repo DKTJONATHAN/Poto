@@ -285,3 +285,9 @@
 .notification-item small{font-size:11px;color:var(--muted)}
 .notification-item em{font-size:12px;font-style:normal;font-weight:700;color:var(--accent)}
 :root[data-theme="dark"] .notification-item:hover,:root[data-theme="dark"] .search-account[role="button"]:hover{background:#222228}
+
+.install-poto-settings{margin-top:18px}
+.install-poto-button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:999px;background:#ff3b36;color:#fff;font:inherit;font-weight:750;padding:12px 20px;cursor:pointer}
+.install-poto-button:hover{filter:brightness(.94)}
+.install-help{font-size:13px;line-height:1.6;color:var(--muted)}
+.install-status{font-size:13px;font-weight:700;color:var(--accent)}
