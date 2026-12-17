@@ -120,7 +120,7 @@ function App() {
     finally { setProfileLoading(false); }
   }
   const openProfile = () => { if (!user) { setAuthOpen(true); return; } openUserProfile(user.username); };
-  useEffect(() => { const match = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,24})\\/?$/); if (match) void openUserProfile(decodeURIComponent(match[1])); }, []);
+  useEffect(() => { const match = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,24})\/?$/); if (match) void openUserProfile(decodeURIComponent(match[1])); }, []);
   useEffect(() => {
     if (activePage !== "notifications" || !user) { if (!user) setNotifications([]); return; }
     fetch("/api/notifications", { credentials: "include" }).then(async response => { const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error || "Could not load notifications."); return data; }).then(data => setNotifications(Array.isArray(data.notifications) ? data.notifications : [])).catch(error => flash(error instanceof Error ? error.message : "Could not load notifications."));
