@@ -10,7 +10,7 @@ self.addEventListener("install", event => {
     if (!shellResponse.ok) throw new Error("Poto app shell could not be cached");
     const html = await shellResponse.clone().text();
     await cache.put("/", shellResponse);
-    const builtAssets = [...html.matchAll(/(?:src|href)="([^"]*\\/assets\\/[^"]+)"/g)]
+    const builtAssets = [...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)]
       .map(match => match[1]);
     await cache.addAll(APP_SHELL.filter(path => path !== "/"));
     if (builtAssets.length) await cache.addAll(builtAssets);
