@@ -4,11 +4,18 @@ const SHELL_CACHE = CACHE_PREFIX + CACHE_VERSION;
 const APP_SHELL = ["/", "/site.webmanifest", "/logo.jpg", "/poto-icon-192.svg", "/poto-icon-512.svg", "/offline.html"];
 
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then(cache => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    const shellResponse = await fetch("/");
+    if (!shellResponse.ok) throw new Error("Poto app shell could not be cached");
+    const html = await shellResponse.clone().text();
+    await cache.put("/", shellResponse);
+    const builtAssets = [...html.matchAll(/(?:src|href)="([^"]*\\/assets\\/[^"]+)"/g)]
+      .map(match => match[1]);
+    await cache.addAll(APP_SHELL.filter(path => path !== "/"));
+    if (builtAssets.length) await cache.addAll(builtAssets);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", event => {
