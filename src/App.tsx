@@ -247,6 +247,16 @@ function App() {
       }).catch(() => {});
   }, []);
 
+  async function openNotificationPost(postId: string) {
+    try {
+      const response = await fetch("/api/posts/" + postId, { credentials: "include" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.post) throw new Error(data.error || "This post is no longer available.");
+      const p=data.post;
+      const post: Post={id:p.id,name:p.display_name,username:p.username,country:p.country,initials:(p.display_name || p.username).split(/\\s+/).slice(0,2).map((v:string)=>v[0]).join("").toUpperCase(),color:avatarColors[0],time:relativeTime(p.created_at),createdAt:p.created_at,body:p.body,replies:Number(p.reply_count || 0),commentsLocked:Boolean(p.comments_locked)};
+      await openReplies(post);
+    } catch(error) { flash(error instanceof Error ? error.message : "Could not open this post."); }
+  }
   async function sendReply() {
     if (!requireAccount()) return;
     if (!replyText.trim() || !replyTo) return;
