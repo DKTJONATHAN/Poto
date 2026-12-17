@@ -105,7 +105,7 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
 }
 
 async function notifyMentions(env: Env, text: string, actorId: string, postId: string, kind: "post" | "reply") {
-  const handles = [...text.matchAll(/(?:^|\\s)@([a-zA-Z0-9_]{3,24})\\b/g)].map(match => match[1].toLowerCase());
+  const handles = [...text.matchAll(/(?:^|\s)@([a-zA-Z0-9_]{3,24})\\b/g)].map(match => match[1].toLowerCase());
   if (!handles.length) return;
   const unique = [...new Set(handles)];
   const placeholders = unique.map(() => "?").join(",");
@@ -207,7 +207,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/me" && request.method === "GET") return user ? json({ user }) : fail("Sign in required.", 401);
   if (!user && request.method !== "GET") return fail("Sign in required.", 401);
 
-  const profileMatch = path.match(/^\\/api\\/profiles\\/([a-zA-Z0-9_]{3,24})$/);
+  const profileMatch = path.match(/^\/api\/profiles\/([a-zA-Z0-9_]{3,24})$/);
   if (profileMatch && request.method === "GET") {
     const profile = await env.DB.prepare("SELECT id,username,display_name,country,bio,created_at FROM users WHERE username=? COLLATE NOCASE AND status='active'").bind(profileMatch[1]).first<any>();
     if (!profile) return fail("Profile not found.",404);
@@ -332,7 +332,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
     if (!q) return json({ accounts: [], posts: [] });
     const handleQuery = q.replace(/^@/, "").toLowerCase();
-    const accounts = await env.DB.prepare(`SELECT id,username,display_name,country FROM users
+    const accounts = await env.DB.prepare(`SELECT id,username,display_name,country,bio FROM users
       WHERE username LIKE ? COLLATE NOCASE OR display_name LIKE ? COLLATE NOCASE
       ORDER BY CASE WHEN username = ? COLLATE NOCASE THEN 0 WHEN username LIKE ? COLLATE NOCASE THEN 1 ELSE 2 END, username COLLATE NOCASE
       LIMIT 20`).bind(`%${handleQuery}%`, `%${q}%`, handleQuery, `${handleQuery}%`).all();
