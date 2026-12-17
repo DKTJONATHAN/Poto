@@ -105,7 +105,7 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
 }
 
 async function notifyMentions(env: Env, text: string, actorId: string, postId: string, kind: "post" | "reply") {
-  const handles = [...text.matchAll(/(?:^|\s)@([a-zA-Z0-9_]{3,24})\\b/g)].map(match => match[1].toLowerCase());
+  const handles = [...text.matchAll(/(?:^|\s)@([a-zA-Z0-9_]{3,24})\b/g)].map(match => match[1].toLowerCase());
   if (!handles.length) return;
   const unique = [...new Set(handles)];
   const placeholders = unique.map(() => "?").join(",");
