@@ -22,7 +22,7 @@ const pageFromPath = () => {
   if (path === "/cookies") return "cookies";
   if (path === "/support") return "support";
   if (path === "/community") return "community";
-  if (/^\/u\/[a-zA-Z0-9_]{3,24}$/.test(path)) return "profile";
+  if (path.startsWith("/u/") && /^[a-zA-Z0-9_]{3,24}$/.test(path.slice(3))) return "profile";
   return "home";
 };
 
