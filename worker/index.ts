@@ -104,7 +104,7 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
   return { ok: true };
 }
 
-async function notifyMentions(env: Env, text: string, actorId: string, actorName: string, postId: string, kind: "post" | "reply") {
+async function notifyMentions(env: Env, text: string, actorId: string, postId: string, kind: "post" | "reply") {
   const handles = [...text.matchAll(/(?:^|\\s)@([a-zA-Z0-9_]{3,24})\\b/g)].map(match => match[1].toLowerCase());
   if (!handles.length) return;
   const unique = [...new Set(handles)];
@@ -289,7 +289,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       env.DB.prepare("INSERT INTO posts(id,user_id,body) VALUES(?,?,?)").bind(postId, user!.id, data.body.trim()),
       env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user!.id)
     ]);
-    await notifyMentions(env, data.body.trim(), user!.id, user!.display_name, postId, "post");
+    await notifyMentions(env, data.body.trim(), user!.id, postId, "post");
     return json({ ok: true, id: postId }, 201);
   }
 
@@ -320,7 +320,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,post_id,kind,created_at) VALUES(?,?,?,?,?,?)")
         .bind(id(), postOwner.user_id, user!.id, replyMatch[1], "reply", now()).run();
     }
-    await notifyMentions(env, data.body.trim(), user!.id, user!.display_name, replyMatch[1], "reply");
+    await notifyMentions(env, data.body.trim(), user!.id, replyMatch[1], "reply");
     return json({ ok: true, id: replyId }, 201);
   }
 
