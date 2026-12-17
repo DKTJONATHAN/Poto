@@ -104,6 +104,19 @@ async function enforceUserAction(env: Env, userId: string, action: "post" | "rep
   return { ok: true };
 }
 
+async function notifyMentions(env: Env, text: string, actorId: string, actorName: string, postId: string, kind: "post" | "reply") {
+  const handles = [...text.matchAll(/(?:^|\\s)@([a-zA-Z0-9_]{3,24})\\b/g)].map(match => match[1].toLowerCase());
+  if (!handles.length) return;
+  const unique = [...new Set(handles)];
+  const placeholders = unique.map(() => "?").join(",");
+  const mentioned = await env.DB.prepare(`SELECT id FROM users WHERE username COLLATE NOCASE IN (${placeholders}) AND status='active'`).bind(...unique).all<{id:string}>();
+  const statements = mentioned.results.filter(person => person.id !== actorId).map(person =>
+    env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,post_id,kind,created_at) VALUES(?,?,?,?,?,?)")
+      .bind(id(), person.id, actorId, postId, kind === "post" ? "mention_post" : "mention_reply", now())
+  );
+  if (statements.length) await env.DB.batch(statements);
+}
+
 async function hasCommentsLockedColumn(env: Env) {
   const columns = await env.DB.prepare("PRAGMA table_info(posts)").all<{name:string}>();
   return columns.results.some(column => column.name === "comments_locked");
@@ -194,6 +207,25 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/me" && request.method === "GET") return user ? json({ user }) : fail("Sign in required.", 401);
   if (!user && request.method !== "GET") return fail("Sign in required.", 401);
 
+  const profileMatch = path.match(/^\\/api\\/profiles\\/([a-zA-Z0-9_]{3,24})$/);
+  if (profileMatch && request.method === "GET") {
+    const profile = await env.DB.prepare("SELECT id,username,display_name,country,bio,created_at FROM users WHERE username=? COLLATE NOCASE AND status='active'").bind(profileMatch[1]).first<any>();
+    if (!profile) return fail("Profile not found.",404);
+    const lockColumn = await hasCommentsLockedColumn(env) ? "p.comments_locked" : "0";
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.created_at,${lockColumn} AS comments_locked,u.username,u.display_name,u.country,
+      (SELECT COUNT(*) FROM replies r WHERE r.post_id=p.id) AS reply_count
+      FROM posts p JOIN users u ON u.id=p.user_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100`).bind(profile.id).all();
+    return json({profile,posts:rows.results});
+  }
+
+  if (path === "/api/notifications" && request.method === "GET") {
+    if (!user) return fail("Sign in required.",401);
+    const rows = await env.DB.prepare(`SELECT n.id,n.kind,n.created_at,n.post_id,a.username AS actor_username,a.display_name AS actor_name
+      FROM notifications n JOIN users a ON a.id=n.actor_id
+      WHERE n.recipient_id=? ORDER BY n.created_at DESC LIMIT 50`).bind(user.id).all();
+    return json({notifications:rows.results});
+  }
+
   if (path === "/api/posts" && request.method === "GET") {
     const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit") ?? 20) || 20));
     const before = url.searchParams.get("before");
@@ -257,6 +289,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       env.DB.prepare("INSERT INTO posts(id,user_id,body) VALUES(?,?,?)").bind(postId, user!.id, data.body.trim()),
       env.DB.prepare("UPDATE users SET last_post_at=? WHERE id=?").bind(now(), user!.id)
     ]);
+    await notifyMentions(env, data.body.trim(), user!.id, user!.display_name, postId, "post");
     return json({ ok: true, id: postId }, 201);
   }
 
@@ -282,6 +315,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
       env.DB.prepare("INSERT INTO replies(id,post_id,user_id,body) VALUES(?,?,?,?)").bind(replyId, replyMatch[1], user!.id, data.body.trim()),
       env.DB.prepare("UPDATE user_daily_limits SET last_reply_at=? WHERE user_id=? AND day_key=?").bind(Math.floor(Date.now() / 1000), user!.id, dayKey())
     ]);
+    const postOwner = await env.DB.prepare("SELECT user_id FROM posts WHERE id=?").bind(replyMatch[1]).first<{user_id:string}>();
+    if (postOwner && postOwner.user_id !== user!.id) {
+      await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,post_id,kind,created_at) VALUES(?,?,?,?,?,?)")
+        .bind(id(), postOwner.user_id, user!.id, replyMatch[1], "reply", now()).run();
+    }
+    await notifyMentions(env, data.body.trim(), user!.id, user!.display_name, replyMatch[1], "reply");
     return json({ ok: true, id: replyId }, 201);
   }
 
